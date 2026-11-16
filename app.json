@@ -47,11 +47,11 @@
           "fetch"
         ]
       },
-      "buildNumber": "402"
+      "buildNumber": "403"
     },
     "android": {
       "package": "com.ellingtonmfb.app",
-      "versionCode": 159,
+      "versionCode": 160,
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",

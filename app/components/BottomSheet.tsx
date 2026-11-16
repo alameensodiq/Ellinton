@@ -25,6 +25,7 @@ interface BottomSheetProps {
   confirmText?: string;
   cancelText?: string;
   onCancel?: () => void;
+  contentMaxHeightRatio?: number;
 }
 
 const { height: screenHeight } = Dimensions.get("window");
@@ -43,6 +44,7 @@ const BottomSheet: React.FC<BottomSheetProps> = ({
   confirmText = "Confirm",
   cancelText = "Cancel",
   onCancel,
+  contentMaxHeightRatio = 0.7,
 }) => {
   const slideAnim = useRef(new Animated.Value(screenHeight)).current;
 
@@ -149,7 +151,7 @@ const BottomSheet: React.FC<BottomSheetProps> = ({
             </View>
 
             <ScrollView
-              style={{ maxHeight: screenHeight * 0.7 }}
+              style={{ maxHeight: screenHeight * contentMaxHeightRatio }}
               contentContainerStyle={{ paddingBottom: 20 }}
               showsVerticalScrollIndicator={true}
               keyboardShouldPersistTaps="handled"

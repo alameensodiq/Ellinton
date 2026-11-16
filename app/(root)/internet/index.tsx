@@ -8,6 +8,8 @@ import {
   TouchableWithoutFeedback,
   ScrollView,
   Pressable,
+  TextInput,
+  ActivityIndicator,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useFocusEffect } from "expo-router";
@@ -52,6 +54,8 @@ export default function InternetServicesPayment() {
 
   const [contactsVisible, setContactsVisible] = useState(false);
   const [contacts, setContacts] = useState<Contacts.Contact[]>([]);
+  const [contactsLoading, setContactsLoading] = useState(false);
+  const [contactSearch, setContactSearch] = useState("");
 
   // const safeProviders = useMemo(() => providers ?? [], [providers]);
   // const safePackages = useMemo(() => packages ?? [], [packages]);
@@ -124,16 +128,30 @@ export default function InternetServicesPayment() {
   /* ---------------- Contacts logic ---------------- */
   const openContacts = async () => {
     const { status } = await Contacts.requestPermissionsAsync();
-    if (status === "granted") {
-      const { data } = await Contacts.getContactsAsync({
-        fields: [Contacts.Fields.PhoneNumbers],
-      });
-      if (data.length > 0) {
-        setContacts(data);
-        setContactsVisible(true);
-      }
-    }
+    if (status !== "granted") return;
+
+    setContacts([]);
+    setContactSearch("");
+    setContactsLoading(true);
+    setContactsVisible(true);
+
+    // Let the modal paint before reading the device's contact database.
+    requestAnimationFrame(() => {
+      Contacts.getContactsAsync({ fields: [Contacts.Fields.PhoneNumbers] })
+        .then(({ data }) => setContacts(data))
+        .catch(() => setContacts([]))
+        .finally(() => setContactsLoading(false));
+    });
   };
+
+  const searchableContacts = useMemo(() => {
+    const query = contactSearch.trim().toLocaleLowerCase();
+    return contacts.filter((contact) => {
+      const number = contact.phoneNumbers?.[0]?.number;
+      if (!number) return false;
+      return !query || `${contact.name ?? ""} ${number}`.toLocaleLowerCase().includes(query);
+    });
+  }, [contacts, contactSearch]);
 
   const selectContact = (contact: Contacts.Contact) => {
     const value = contact.phoneNumbers?.[0]?.number || contact.name || "";
@@ -154,14 +172,15 @@ export default function InternetServicesPayment() {
     try {
       setIsSubmitting(true);
       setValidationError(null);
+      console.log(accountId, selectedPackageData.slug, selectedProviderData.slug)
 
-      const validationResult = await dispatch(
-        validateBillCustomer({
-          customerId: accountId,
-          productName: selectedPackageData.slug,
-          billerSlug: selectedProviderData.slug,
-        })
-      ).unwrap();
+      // const validationResult = await dispatch(
+      //   validateBillCustomer({
+      //     customerId: accountId,
+      //     productName: selectedPackageData.slug,
+      //     billerSlug: selectedProviderData.slug,
+      //   })
+      // ).unwrap();
 
       router.push({
         pathname: "/(root)/internet/confirm",
@@ -176,7 +195,7 @@ export default function InternetServicesPayment() {
           packageId: String(selectedPackageData.id),
           packageName: selectedPackageData.name,
           packageSlug: selectedPackageData.slug,
-          validationResult: JSON.stringify(validationResult),
+          // validationResult: JSON.stringify(validationResult),
         },
       });
     } catch (err: any) {
@@ -282,27 +301,50 @@ export default function InternetServicesPayment() {
 
       <BottomSheet
         visible={contactsVisible}
-        onClose={() => setContactsVisible(false)}
+        onClose={() => {
+          setContactsVisible(false);
+          setContactSearch("");
+        }}
         title="Select Contact"
         hideshowButton
+        contentMaxHeightRatio={0.45}
       >
-        {contacts
-          .filter((c) => c.phoneNumbers && c.phoneNumbers.length > 0)
-          .map((c, index) => {
-            const number = c.phoneNumbers?.[0]?.number;
-            if (!number) return null;
+        <View className="mb-3 flex-row items-center rounded-2xl bg-primary-400 px-4">
+          <Ionicons name="search" size={18} color="#999999" />
+          <TextInput
+            value={contactSearch}
+            onChangeText={setContactSearch}
+            placeholder="Search contacts"
+            placeholderTextColor="#999999"
+            autoCapitalize="none"
+            autoCorrect={false}
+            className="h-12 flex-1 pl-3 text-white"
+          />
+        </View>
+        {contactsLoading ? (
+          <View className="items-center py-6">
+            <ActivityIndicator color="#FFFFFF" />
+            <CustomText secondary>Loading contacts…</CustomText>
+          </View>
+        ) : searchableContacts.length === 0 ? (
+          <CustomText secondary>
+            {contacts.length === 0 ? "No contacts with phone numbers found" : "No matching contacts"}
+          </CustomText>
+        ) : searchableContacts.map((c, index) => {
+          const number = c.phoneNumbers?.[0]?.number;
+          if (!number) return null;
 
-            return (
-              <Pressable
-                key={index}
-                onPress={() => selectContact(c)}
-                className="py-3 border-b border-primary-400"
-              >
-                <CustomText>{c.name ?? "Unknown"}</CustomText>
-                <CustomText secondary>{number}</CustomText>
-              </Pressable>
-            );
-          })}
+          return (
+            <Pressable
+              key={index}
+              onPress={() => selectContact(c)}
+              className="py-3 border-b border-primary-400"
+            >
+              <CustomText>{c.name ?? "Unknown"}</CustomText>
+              <CustomText secondary>{number}</CustomText>
+            </Pressable>
+          );
+        })}
       </BottomSheet>
     </SafeAreaView>
   );
