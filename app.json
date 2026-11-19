@@ -2,7 +2,7 @@
   "expo": {
     "name": "Ellington Personal Banking",
     "slug": "ellingtonbank",
-    "version": "2.1.21",
+    "version": "2.1.23",
     "orientation": "portrait",
     "icon": "./app/assets/Logo2.png",
     "scheme": "ellingtonbank",
@@ -47,11 +47,11 @@
           "fetch"
         ]
       },
-      "buildNumber": "403"
+      "buildNumber": "411"
     },
     "android": {
       "package": "com.ellingtonmfb.app",
-      "versionCode": 160,
+      "versionCode": 167,
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",

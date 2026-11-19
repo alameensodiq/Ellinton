@@ -473,7 +473,7 @@ export default function AccountLimitsScreen() {
       dispatch(fetchProfileCompletion())
         .unwrap()
         .then(setProfileCompletion)
-        .catch(() => {});
+        .catch(() => { });
     }, [dispatch])
   );
 
@@ -590,57 +590,22 @@ export default function AccountLimitsScreen() {
         field === "next_of_kin_address_1" ||
         field === "next_of_kin_address"
       ) {
-        const kin = (user as any)?.next_of_kin || {};
-        const payload: Record<string, string> = {
-          first_name: kin.first_name || "",
-          last_name: kin.last_name || "",
-          relationship: kin.relationship || "",
-          phone: kin.phone || "",
-          address_1: kin.address_1 || "",
-        };
+        const firstName = (prereqInputs.nok_first_name || "").trim();
+        const lastName = (prereqInputs.nok_last_name || "").trim();
+        const relationship = (prereqInputs["next_of_kin.relationship"] || prereqInputs.next_of_kin_relationship || "").trim();
+        const phone = (prereqInputs["next_of_kin.phone"] || prereqInputs.next_of_kin_phone || "").trim();
+        const address = (prereqInputs["next_of_kin.address_1"] || prereqInputs.next_of_kin_address_1 || prereqInputs.next_of_kin_address || "").trim();
 
-        if (field === "next_of_kin.name" || field === "next_of_kin_name") {
-          const firstName = (prereqInputs["nok_first_name"] || "").trim();
-          const lastName = (prereqInputs["nok_last_name"] || "").trim();
-          if (!firstName || !lastName) {
-            setPrereqErrors((prev) => ({ ...prev, [field]: "Both first and last name are required." }));
-            setSubmittingPrereqField(null);
-            return;
-          }
-          payload.first_name = firstName;
-          payload.last_name = lastName;
-        } else if (field === "next_of_kin.relationship" || field === "next_of_kin_relationship") {
-          const rel = (prereqInputs[field] || "").trim();
-          if (!rel) {
-            setPrereqErrors((prev) => ({ ...prev, [field]: "Please select or enter relationship." }));
-            setSubmittingPrereqField(null);
-            return;
-          }
-          payload.relationship = rel;
-        } else if (field === "next_of_kin.phone" || field === "next_of_kin_phone") {
-          const phone = (prereqInputs[field] || "").trim();
-          if (!phone || phone.length < 10) {
-            setPrereqErrors((prev) => ({ ...prev, [field]: "Please enter a valid phone number." }));
-            setSubmittingPrereqField(null);
-            return;
-          }
-          payload.phone = phone;
-        } else if (
-          field === "next_of_kin.address_1" ||
-          field === "next_of_kin_address_1" ||
-          field === "next_of_kin_address"
-        ) {
-          const addr = (prereqInputs[field] || "").trim();
-          if (!addr) {
-            setPrereqErrors((prev) => ({ ...prev, [field]: "Please enter an address." }));
-            setSubmittingPrereqField(null);
-            return;
-          }
-          payload.address_1 = addr;
+        const missing = !firstName ? "Please enter a first name." : !lastName ? "Please enter a last name." :
+          !relationship ? "Please select or enter relationship." : !phone || phone.length < 10 ? "Please enter a valid phone number." :
+            !address ? "Please enter an address." : "";
+        if (missing) {
+          setPrereqErrors((prev) => ({ ...prev, [field]: missing }));
+          setSubmittingPrereqField(null);
+          return;
         }
 
-        const cleanPayload = Object.fromEntries(Object.entries(payload).filter(([, v]) => !!v));
-        await dispatch(updateNextOfKin(cleanPayload)).unwrap();
+        await dispatch(updateNextOfKin({ first_name: firstName, last_name: lastName, relationship, phone, address_1: address })).unwrap();
       } else {
         const val = (prereqInputs[field] || "").trim();
         if (!val) {
@@ -651,7 +616,7 @@ export default function AccountLimitsScreen() {
         await dispatch(updateResidentialAddress({ [field]: val })).unwrap();
       }
 
-      await dispatch(getUserProfile()).unwrap().catch(() => {});
+      await dispatch(getUserProfile()).unwrap().catch(() => { });
       const updatedCompletion = await dispatch(fetchProfileCompletion()).unwrap().catch(() => null);
       if (updatedCompletion) {
         setProfileCompletion(updatedCompletion);
@@ -861,27 +826,6 @@ export default function AccountLimitsScreen() {
               }}
             />
           </View>
-          <Pressable
-            onPress={() => handleSubmitPrereqField(field)}
-            disabled={isSubmitting || !prereqInputs["nok_first_name"]?.trim() || !prereqInputs["nok_last_name"]?.trim()}
-            style={{
-              backgroundColor: C.bgDark,
-              borderRadius: 10,
-              paddingVertical: 9,
-              alignItems: "center",
-              justifyContent: "center",
-              opacity: isSubmitting || !prereqInputs["nok_first_name"]?.trim() || !prereqInputs["nok_last_name"]?.trim() ? 0.6 : 1,
-            }}
-          >
-            {isSubmitting ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
-            ) : (
-              <Text style={{ color: "#FFFFFF", fontFamily: "OutfitBold", fontSize: 12 }}>Save Next of Kin Name</Text>
-            )}
-          </Pressable>
-          {error ? (
-            <Text style={{ color: "#EF4444", fontSize: 11, fontFamily: "Outfit", marginTop: 4 }}>{error}</Text>
-          ) : null}
         </View>
       );
     }
@@ -1019,25 +963,11 @@ export default function AccountLimitsScreen() {
                 fontSize: 13,
               }}
             />
-            <Pressable
-              onPress={() => handleSubmitPrereqField(field)}
-              disabled={isSubmitting || !prereqInputs[field]?.trim()}
-              style={{
-                backgroundColor: C.bgDark,
-                borderRadius: 10,
-                paddingVertical: Platform.OS === "ios" ? 10 : 8,
-                paddingHorizontal: 14,
-                alignItems: "center",
-                justifyContent: "center",
-                opacity: isSubmitting || !prereqInputs[field]?.trim() ? 0.6 : 1,
-              }}
-            >
-              {isSubmitting ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <Text style={{ color: "#FFFFFF", fontFamily: "OutfitBold", fontSize: 12 }}>Save</Text>
-              )}
-            </Pressable>
+            {!field.startsWith("next_of_kin") && (
+              <Pressable onPress={() => handleSubmitPrereqField(field)} disabled={isSubmitting || !prereqInputs[field]?.trim()} style={{ backgroundColor: C.bgDark, borderRadius: 10, paddingVertical: Platform.OS === "ios" ? 10 : 8, paddingHorizontal: 14, alignItems: "center", justifyContent: "center", opacity: isSubmitting || !prereqInputs[field]?.trim() ? 0.6 : 1 }}>
+                {isSubmitting ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={{ color: "#FFFFFF", fontFamily: "OutfitBold", fontSize: 12 }}>Save</Text>}
+              </Pressable>
+            )}
           </View>
           {error ? (
             <Text style={{ color: "#EF4444", fontSize: 11, fontFamily: "Outfit", marginTop: 4 }}>{error}</Text>
@@ -1089,25 +1019,6 @@ export default function AccountLimitsScreen() {
               fontSize: 13,
             }}
           />
-          <Pressable
-            onPress={() => handleSubmitPrereqField(field)}
-            disabled={isSubmitting || !prereqInputs[field]?.trim()}
-            style={{
-              backgroundColor: C.bgDark,
-              borderRadius: 10,
-              paddingVertical: Platform.OS === "ios" ? 10 : 8,
-              paddingHorizontal: 14,
-              alignItems: "center",
-              justifyContent: "center",
-              opacity: isSubmitting || !prereqInputs[field]?.trim() ? 0.6 : 1,
-            }}
-          >
-            {isSubmitting ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
-            ) : (
-              <Text style={{ color: "#FFFFFF", fontFamily: "OutfitBold", fontSize: 12 }}>Save</Text>
-            )}
-          </Pressable>
         </View>
         {error ? (
           <Text style={{ color: "#EF4444", fontSize: 11, fontFamily: "Outfit", marginTop: 4 }}>{error}</Text>
@@ -2035,7 +1946,14 @@ export default function AccountLimitsScreen() {
           {/* Missing profile fields inputs & submit buttons */}
           <View style={{ width: "100%", gap: 8 }}>
             {missingProfileFields.length > 0 ? (
-              missingProfileFields.map((field) => renderPrereqFieldInput(field))
+              <>
+                {missingProfileFields.map((field) => renderPrereqFieldInput(field))}
+                {missingProfileFields.some((field) => field.startsWith("next_of_kin")) && (
+                  <Pressable onPress={() => handleSubmitPrereqField("next_of_kin.name")} disabled={submittingPrereqField !== null} style={{ backgroundColor: C.gold, borderRadius: 12, paddingVertical: 12, alignItems: "center", justifyContent: "center", opacity: submittingPrereqField !== null ? 0.6 : 1 }}>
+                    {submittingPrereqField?.startsWith("next_of_kin") ? <ActivityIndicator size="small" color={C.bgDark} /> : <Text style={{ color: C.bgDark, fontFamily: "OutfitBold", fontSize: 13 }}>Save Next of Kin Details</Text>}
+                  </Pressable>
+                )}
+              </>
             ) : (
               <View style={{ width: "100%", alignItems: "center", paddingVertical: 12 }}>
                 <View
