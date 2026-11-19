@@ -81,7 +81,7 @@ const Login = () => {
       ]);
 
       const isFreshSignup = newSignup === "true";
-      const returningUser = Boolean(savedPin || loggedInFlag === "true" || userProfile);
+      const returningUser = !isFreshSignup && Boolean(savedPin || loggedInFlag === "true" || userProfile);
       setHasLoggedInBefore(returningUser);
 
       // `userEmail` stores the exact identifier used at the last successful
@@ -135,11 +135,9 @@ const Login = () => {
           }
           setBiometricLabel(label);
 
-          if (returningUser && savedPin && isLoginBioEnabled) {
-            setUseBiometric(true);
-          } else {
-            setUseBiometric(false);
-          }
+          // Enable biometric if user has opted in (either returning or just enabled during signup) and has a saved PIN
+          const canUseBio = isLoginBioEnabled && Boolean(savedPin) && (returningUser || isFreshSignup);
+          setUseBiometric(canUseBio);
         } else {
           setIsBiometricAvailable(false);
           setUseBiometric(false);
@@ -167,8 +165,8 @@ const Login = () => {
   }, [error]);
 
   const handleLogin = async () => {
-    // If user is returning and in biometric mode, trigger biometric auth
-    if (useBiometric && isBiometricAvailable && hasLoggedInBefore) {
+    // If user is in biometric mode, trigger biometric auth
+    if (useBiometric && isBiometricAvailable) {
       await handleBiometricAuth();
       return;
     }
@@ -271,11 +269,7 @@ const Login = () => {
       const targetPin = pin || savedPin;
 
       if (!targetIdentifier || !targetPin) {
-        setCustomError(
-          "No saved passcode found. Please enter your email or phone number and passcode."
-        );
         setUseBiometric(false);
-        setShowErrorModal(true);
         return;
       }
 
@@ -366,7 +360,7 @@ const Login = () => {
     }
   };
 
-  const isBiometricActive = useBiometric && isBiometricAvailable && hasLoggedInBefore;
+  const isBiometricActive = useBiometric && isBiometricAvailable;
 
   return (
     <TouchableWithoutFeedback onPress={Keyboard.dismiss}>

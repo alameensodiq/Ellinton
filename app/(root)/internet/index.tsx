@@ -130,18 +130,19 @@ export default function InternetServicesPayment() {
     const { status } = await Contacts.requestPermissionsAsync();
     if (status !== "granted") return;
 
-    setContacts([]);
     setContactSearch("");
-    setContactsLoading(true);
     setContactsVisible(true);
 
-    // Let the modal paint before reading the device's contact database.
-    requestAnimationFrame(() => {
-      Contacts.getContactsAsync({ fields: [Contacts.Fields.PhoneNumbers] })
-        .then(({ data }) => setContacts(data))
-        .catch(() => setContacts([]))
-        .finally(() => setContactsLoading(false));
-    });
+    if (contacts.length === 0) {
+      setContactsLoading(true);
+      // Let the modal paint before reading the device's contact database.
+      requestAnimationFrame(() => {
+        Contacts.getContactsAsync({ fields: [Contacts.Fields.PhoneNumbers] })
+          .then(({ data }) => setContacts(data))
+          .catch(() => setContacts([]))
+          .finally(() => setContactsLoading(false));
+      });
+    }
   };
 
   const searchableContacts = useMemo(() => {
@@ -330,7 +331,7 @@ export default function InternetServicesPayment() {
           <CustomText secondary>
             {contacts.length === 0 ? "No contacts with phone numbers found" : "No matching contacts"}
           </CustomText>
-        ) : searchableContacts.map((c, index) => {
+        ) : searchableContacts.slice(0, 80).map((c, index) => {
           const number = c.phoneNumbers?.[0]?.number;
           if (!number) return null;
 

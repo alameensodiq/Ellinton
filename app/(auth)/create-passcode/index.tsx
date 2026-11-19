@@ -107,17 +107,19 @@ const CreatePasscodeScreen = () => {
         })
       ).unwrap();
 
-      // Persist the login preference only after passcode creation succeeds.
-      await AsyncStorage.multiSet([
+      const resolvedPhone = String(phone || "").trim();
+      const storageEntries: [string, string][] = [
         ["userPin", passcode],
-        ["hasLoggedInBefore", "true"],
         ["loginBiometricEnabled", JSON.stringify(enableBiometric)],
-        ...(phone ? ([["userEmail", String(phone)]] as [string, string][]) : []),
-      ]);
+      ];
+      if (resolvedPhone) {
+        storageEntries.push(["userEmail", resolvedPhone]);
+      }
+      await AsyncStorage.multiSet(storageEntries);
 
-      router.push({
+      router.replace({
         pathname: "/(auth)/login",
-        params: { phone: String(phone || ""), newSignup: "true" },
+        params: { phone: resolvedPhone, newSignup: "true" },
       });
     } catch (err: any) {
       setError(err || "Setup failed");

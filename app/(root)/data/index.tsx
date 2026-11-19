@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
 import {
   View,
   Text,
@@ -7,6 +7,8 @@ import {
   Platform,
   Pressable,
   Alert,
+  TextInput,
+  ActivityIndicator,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -53,6 +55,8 @@ export default function BuyData() {
 
   const [contactsSheetVisible, setContactsSheetVisible] = useState(false);
   const [contacts, setContacts] = useState<Contacts.Contact[]>([]);
+  const [contactSearch, setContactSearch] = useState("");
+  const [contactsLoading, setContactsLoading] = useState(false);
   const [validating, setValidating] = useState(false);
   const [errorModalVisible, setErrorModalVisible] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -74,21 +78,39 @@ export default function BuyData() {
 
   const openContacts = async () => {
     const { status } = await Contacts.requestPermissionsAsync();
-    if (status === "granted") {
-      const { data } = await Contacts.getContactsAsync({
-        fields: [Contacts.Fields.PhoneNumbers],
-      });
+    if (status !== "granted") return;
 
-      if (data.length > 0) {
-        setContacts(data);
-        setContactsSheetVisible(true);
-      }
+    setContactSearch("");
+    setContactsSheetVisible(true);
+
+    if (contacts.length === 0) {
+      setContactsLoading(true);
+      requestAnimationFrame(() => {
+        Contacts.getContactsAsync({
+          fields: [Contacts.Fields.PhoneNumbers],
+        })
+          .then(({ data }) => setContacts(data))
+          .catch(() => setContacts([]))
+          .finally(() => setContactsLoading(false));
+      });
     }
   };
+
+  const searchableContacts = useMemo(() => {
+    const query = contactSearch.trim().toLowerCase();
+    const valid = contacts.filter((c) => c.phoneNumbers && c.phoneNumbers.length > 0);
+    if (!query) return valid;
+    return valid.filter((c) => {
+      const name = (c.name ?? "").toLowerCase();
+      const numbers = (c.phoneNumbers ?? []).map((p) => (p.number ?? "").replace(/\s+/g, "")).join(" ");
+      return name.includes(query) || numbers.includes(query);
+    });
+  }, [contacts, contactSearch]);
 
   const selectContactNumber = (number: string) => {
     setPhoneNumber(formatNigerianPhone(number));
     setContactsSheetVisible(false);
+    setContactSearch("");
   };
 
   const handlePhoneNumberChange = (text: string) => {
@@ -224,13 +246,39 @@ export default function BuyData() {
 
       <BottomSheet
         visible={contactsSheetVisible}
-        onClose={() => setContactsSheetVisible(false)}
+        onClose={() => {
+          setContactsSheetVisible(false);
+          setContactSearch("");
+        }}
         title="Select Contact"
         hideshowButton={true}
+        contentMaxHeightRatio={0.65}
       >
-        {contacts
-          .filter((c) => c.phoneNumbers && c.phoneNumbers.length > 0)
-          .map((c, index) => {
+        <View className="mb-3 flex-row items-center rounded-2xl bg-primary-400 px-4">
+          <Ionicons name="search" size={18} color="#999999" />
+          <TextInput
+            value={contactSearch}
+            onChangeText={setContactSearch}
+            placeholder="Search contacts"
+            placeholderTextColor="#999999"
+            autoCapitalize="none"
+            autoCorrect={false}
+            className="h-12 flex-1 pl-3 text-white"
+          />
+        </View>
+        {contactsLoading ? (
+          <View className="items-center py-6">
+            <ActivityIndicator color="#FFFFFF" />
+            <CustomText secondary>Loading contacts…</CustomText>
+          </View>
+        ) : searchableContacts.length === 0 ? (
+          <View className="items-center py-6">
+            <CustomText secondary>
+              {contacts.length === 0 ? "No contacts with phone numbers found" : "No matching contacts"}
+            </CustomText>
+          </View>
+        ) : (
+          searchableContacts.slice(0, 80).map((c, index) => {
             const number = c.phoneNumbers?.[0]?.number;
             if (!number) return null;
 
@@ -244,7 +292,8 @@ export default function BuyData() {
                 <CustomText secondary>{formatNigerianPhone(number)}</CustomText>
               </Pressable>
             );
-          })}
+          })
+        )}
       </BottomSheet>
 
       <ErrorModal

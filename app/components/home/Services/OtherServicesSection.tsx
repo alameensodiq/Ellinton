@@ -23,7 +23,7 @@ const OtherServicesSection: React.FC<Props> = ({ items, onItemPress }) => {
   //     }, 1000);
   //   };
 
-const handlePress = (item: ServiceItem) => {
+  const handlePress = (item: ServiceItem) => {
     // 1. If a navigation handler exists, check if it handles this item
     if (onItemPress) {
       const hasRoute = onItemPress(item);
