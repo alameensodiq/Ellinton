@@ -222,6 +222,7 @@ import { usePreventScreenCapture } from "expo-screen-capture";
 import { initializeEncryption } from "./lib/initializeEncryption";
 import * as Notifications from "expo-notifications";
 import messaging from "@react-native-firebase/messaging";
+import ForceUpdateModal from "./components/ForceUpdateModal";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -256,7 +257,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (canRenderApp) {
-      SplashScreen.hideAsync().catch(() => {});
+      SplashScreen.hideAsync().catch(() => { });
     }
   }, [canRenderApp]);
 
@@ -458,6 +459,7 @@ export default function RootLayout() {
     <Provider store={store}>
       <UserInactivityProvider>
         <AuthWrapper />
+        {/* <ForceUpdateModal /> */}
       </UserInactivityProvider>
     </Provider>
   );
