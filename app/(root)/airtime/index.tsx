@@ -55,7 +55,7 @@ export default function BuyAirtime() {
     parsedAmount >= 100;
 
   const [contactsSheetVisible, setContactsSheetVisible] = useState(false);
-  const [contacts, setContacts] = useState<Contacts.Contact[]>([]);
+  const [contacts, setContacts] = useState<Contacts.ExistingContact[]>([]);
   const [contactSearch, setContactSearch] = useState("");
   const [contactsLoading, setContactsLoading] = useState(false);
 

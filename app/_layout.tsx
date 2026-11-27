@@ -350,7 +350,6 @@ export default function RootLayout() {
           importance: Notifications.AndroidImportance.MAX,
           vibrationPattern: [0, 250, 250, 250],
           lightColor: "#FF231F7C",
-          sound: "default",
           enableVibrate: true,
           enableLights: true
         });
@@ -360,7 +359,6 @@ export default function RootLayout() {
           importance: Notifications.AndroidImportance.MAX,
           vibrationPattern: [0, 250, 250, 250],
           lightColor: "#FF231F7C",
-          sound: "default",
           enableVibrate: true,
           enableLights: true,
           bypassDnd: true
@@ -445,8 +443,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (fontsLoaded) {
       if (Platform.OS === "android") {
-        NavigationBar.setBackgroundColorAsync("#3F401B").catch(() => { });
-        NavigationBar.setButtonStyleAsync("light").catch(() => { });
+        NavigationBar.setStyle("light");
         StatusBar.setBackgroundColor("#3F401B", true);
         StatusBar.setBarStyle("light-content", true);
       }

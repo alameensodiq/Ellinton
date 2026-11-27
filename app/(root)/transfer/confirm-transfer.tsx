@@ -9,6 +9,8 @@ import {
   Alert,
   ActivityIndicator,
   Vibration,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -41,8 +43,11 @@ import ErrorModal from "@/app/components/ErrorModal";
 const TRANS_BIOMETRIC_KEY = "transBiometricEnabled";
 const TRANS_PIN_KEY = "transBiometricPin";
 
-const numberToWords = (num: number): string => {
-  if (num === 0) return "zero naira";
+const numberToWords = (amount: number): string => {
+  if (!amount || amount === 0) return "zero naira";
+
+  const naira = Math.floor(amount);
+  const kobo = Math.round((amount - naira) * 100);
 
   const ones = [
     "",
@@ -97,21 +102,31 @@ const numberToWords = (num: number): string => {
     );
   };
 
-  const chunks: string[] = [];
-  let scaleIndex = 0;
-
-  while (num > 0) {
-    const chunk = num % 1000;
-    if (chunk !== 0) {
-      const chunkWords = convertChunk(chunk);
-      const scale = scales[scaleIndex];
-      chunks.unshift(chunkWords + (scale ? " " + scale : ""));
+  const getWords = (val: number): string => {
+    if (val === 0) return "zero";
+    const chunks: string[] = [];
+    let scaleIndex = 0;
+    let n = val;
+    while (n > 0) {
+      const chunk = n % 1000;
+      if (chunk !== 0) {
+        const chunkWords = convertChunk(chunk);
+        const scale = scales[scaleIndex];
+        chunks.unshift(chunkWords + (scale ? " " + scale : ""));
+      }
+      n = Math.floor(n / 1000);
+      scaleIndex++;
     }
-    num = Math.floor(num / 1000);
-    scaleIndex++;
-  }
+    return chunks.join(", ");
+  };
 
-  return chunks.join(", ") + " naira";
+  const nairaWords = naira > 0 ? `${getWords(naira)} naira` : "";
+  const koboWords = kobo > 0 ? `${getWords(kobo)} kobo` : "";
+
+  if (nairaWords && koboWords) {
+    return `${nairaWords} and ${koboWords}`;
+  }
+  return nairaWords || koboWords || "zero naira";
 };
 
 export default function ConfirmTransfer() {
@@ -179,8 +194,7 @@ export default function ConfirmTransfer() {
   const amountGramsParam = params.amount_grams as string | undefined;
 
   const amountInWords = useMemo(() => {
-    const num = Math.floor(numericAmount);
-    const words = numberToWords(num);
+    const words = numberToWords(numericAmount);
     return words.charAt(0).toUpperCase() + words.slice(1);
   }, [numericAmount]);
 
@@ -381,73 +395,80 @@ export default function ConfirmTransfer() {
       <StatusBar barStyle="light-content" />
       <Header title="Confirm payment" />
 
-      <ScrollView
-        className="flex-1 px-6"
-        contentContainerStyle={{ paddingBottom: 80 }}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        className="flex-1"
+        keyboardVerticalOffset={Platform.OS === "ios" ? 10 : 0}
       >
-        <AmountCard amount={amount} description={amountInWords} />
-        <Text className="text-sm text-white/60 mt-3">Sending to</Text>
-        <View className="flex-row items-start justify-between mb-4 bg-primary-400 rounded-xl p-4 mt-4">
-          <View className="flex-1">
-            <Text className="text-white font-semibold mb-1">
-              {receiverName}
-            </Text>
-            <Text className="text-sm text-white/60">
-              {bank} • {accountNumber}
-            </Text>
+        <ScrollView
+          className="flex-1 px-6"
+          contentContainerStyle={{ paddingBottom: 120 }}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
+        >
+          <AmountCard amount={amount} description={amountInWords} />
+          <Text className="text-sm text-white/60 mt-3">Sending to</Text>
+          <View className="flex-row items-start justify-between mb-4 bg-primary-400 rounded-xl p-4 mt-4">
+            <View className="flex-1">
+              <Text className="text-white font-semibold mb-1">
+                {receiverName}
+              </Text>
+              <Text className="text-sm text-white/60">
+                {bank} • {accountNumber}
+              </Text>
+            </View>
+            <View className=" bg-primary-300 p-3 rounded-full">
+              <Transfer />
+            </View>
           </View>
-          <View className=" bg-primary-300 p-3 rounded-full">
-            <Transfer />
-          </View>
-        </View>
-        <TransferSummaryCard
-          amount={amount}
-          fee={fee}
-          totalDebit={totalDebit}
-        />
-        <TextInputField
-          label="Remark"
-          value={remark}
-          onChangeText={setRemark}
-          placeholder="Enter a remark"
-        />
-        {/* <ScheduleTransaction
-          scheduleEnabled={scheduleEnabled}
-          setScheduleEnabled={setScheduleEnabled}
-          scheduleName={scheduleName}
-          setScheduleName={setScheduleName}
-          frequency={frequency}
-          setFrequency={setFrequency}
-          dayOfWeek={dayOfWeek}
-          setDayOfWeek={setDayOfWeek}
-          startDate={startDate}
-          setStartDate={setStartDate}
-          endDate={endDate}
-          setEndDate={setEndDate}
-          frequencyOptions={frequencyOptions}
-          dayOptions={dayOptions}
-        /> */}
-
-        {error && (
-          <Text className="text-red-500 text-sm mb-4 text-center">
-            {error}
-          </Text>
-        )}
-
-        {loading ? (
-          <ActivityIndicator size="large" color="#fff" className="my-4" />
-        ) : (
-          <Button
-            title="Authorize Payment"
-            variant="primary"
-            onPress={handlePay}
-            disabled={isScheduleIncomplete}
-            className={`w-full ${isScheduleIncomplete ? "opacity-50" : "bg-accent-100"}`}
+          <TransferSummaryCard
+            amount={amount}
+            fee={fee}
+            totalDebit={totalDebit}
           />
-        )}
-      </ScrollView>
+          <TextInputField
+            label="Remark"
+            value={remark}
+            onChangeText={setRemark}
+            placeholder="Enter a remark"
+          />
+          {/* <ScheduleTransaction
+            scheduleEnabled={scheduleEnabled}
+            setScheduleEnabled={setScheduleEnabled}
+            scheduleName={scheduleName}
+            setScheduleName={setScheduleName}
+            frequency={frequency}
+            setFrequency={setFrequency}
+            dayOfWeek={dayOfWeek}
+            setDayOfWeek={setDayOfWeek}
+            startDate={startDate}
+            setStartDate={setStartDate}
+            endDate={endDate}
+            setEndDate={setEndDate}
+            frequencyOptions={frequencyOptions}
+            dayOptions={dayOptions}
+          /> */}
+
+          {error && (
+            <Text className="text-red-500 text-sm mb-4 text-center">
+              {error}
+            </Text>
+          )}
+
+          {loading ? (
+            <ActivityIndicator size="large" color="#fff" className="my-4" />
+          ) : (
+            <Button
+              title="Authorize Payment"
+              variant="primary"
+              onPress={handlePay}
+              disabled={isScheduleIncomplete}
+              className={`w-full ${isScheduleIncomplete ? "opacity-50" : "bg-accent-100"}`}
+            />
+          )}
+        </ScrollView>
+      </KeyboardAvoidingView>
 
       <ErrorModal
         visible={showScheduleModal}

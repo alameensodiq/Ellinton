@@ -233,20 +233,20 @@ export default function ConfirmCablePayment() {
             Confirm customer details
           </Text>
           <View className="flex-row items-center justify-between border-b border-primary-300 py-2">
-            <Text className="text-xs text-accent-200">Customer Name</Text>
-            <Text className="text-sm font-semibold text-white">
+            <Text className="text-xs text-accent-200 shrink-0 mr-4">Customer Name</Text>
+            <Text className="text-sm font-semibold text-white text-right flex-1" numberOfLines={2}>
               {customerNameStr || "Not provided"}
             </Text>
           </View>
           <View className="flex-row items-center justify-between border-b border-primary-300 py-2">
-            <Text className="text-xs text-accent-200">First Name</Text>
-            <Text className="text-sm font-semibold text-white">
+            <Text className="text-xs text-accent-200 shrink-0 mr-4">First Name</Text>
+            <Text className="text-sm font-semibold text-white text-right flex-1">
               {customerFirstNameStr || "Not provided"}
             </Text>
           </View>
           <View className="flex-row items-center justify-between pt-2">
-            <Text className="text-xs text-accent-200">Last Name</Text>
-            <Text className="text-sm font-semibold text-white">
+            <Text className="text-xs text-accent-200 shrink-0 mr-4">Last Name</Text>
+            <Text className="text-sm font-semibold text-white text-right flex-1">
               {customerLastNameStr || "Not provided"}
             </Text>
           </View>

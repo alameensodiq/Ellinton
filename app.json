@@ -47,7 +47,7 @@
           "fetch"
         ]
       },
-      "buildNumber": "414"
+      "buildNumber": "415"
     },
     "android": {
       "package": "com.ellingtonmfb.app",
@@ -64,6 +64,7 @@
         "backgroundColor": "#3F401B"
       },
       "permissions": [
+        "CAMERA",
         "com.google.android.gms.permission.AD_ID",
         "POST_NOTIFICATIONS"
       ]
@@ -75,6 +76,8 @@
     },
     "plugins": [
       "expo-router",
+      "@react-native-firebase/app",
+      "@react-native-firebase/crashlytics",
       "@qore-id/react-native-qoreid-sdk/plugin",
       [
         "expo-local-authentication",
@@ -107,10 +110,9 @@
               "RNFBMessaging",
               "RNFBCrashlytics"
             ],
-            "deploymentTarget": "15.1"
+            "deploymentTarget": "16.4"
           },
           "android": {
-            "ndkVersion": "26.1.10909125",
             "compileSdkVersion": 36,
             "targetSdkVersion": 36,
             "abiFilters": [
@@ -141,7 +143,16 @@
       "expo-secure-store",
       "expo-web-browser",
       "expo-tracking-transparency",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-image-picker",
+      "expo-screen-orientation",
+      [
+        "@smileid/usesmileid_mlkit_face",
+        {
+          "kspVersion": "2.3.6"
+        }
+      ],
+      "@smileid/usesmileid_vision_face"
     ],
     "experiments": {
       "typedRoutes": true

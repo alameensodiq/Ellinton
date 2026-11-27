@@ -36,8 +36,12 @@ const DOCUPLOAD_ENDPOINT = () =>
   `${BASE_URL}v3/onboarding/tier-three`;
 const SESSIONTOKEN_ENDPOINT = () =>
   `${BASE_URL}v3/onboarding/liveness-sdk-session-token`;
+const SMILE_SESSIONTOKEN_ENDPOINT = () =>
+  `${BASE_URL}v3/onboarding/smile/token`;
 const ONBOARDING_ENDPOINT = (reference: string) =>
   `${BASE_URL}v3/onboarding/liveness-check?reference=${reference}`;
+const LIVENESSPROVIDER = () =>
+  `${BASE_URL}v3/onboarding/liveness-provider`;
 const PROFILE_COMPLETION_ENDPOINT = () =>
   `${BASE_URL}v3/users/profile/completion`;
 const RESEND_OTP_USERS_ENDPOINT = (userId: string) =>
@@ -293,5 +297,7 @@ export {
   SESSIONTOKEN_ENDPOINT,
   PROFILE_COMPLETION_ENDPOINT,
   ONBOARDING_ENDPOINT,
-  CARD_DELIVERY_QUOTE_ENDPOINT
+  CARD_DELIVERY_QUOTE_ENDPOINT,
+  SMILE_SESSIONTOKEN_ENDPOINT,
+  LIVENESSPROVIDER
 };

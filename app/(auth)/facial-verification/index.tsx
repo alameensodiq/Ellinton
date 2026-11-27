@@ -11,8 +11,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { verifyUserFacial } from "@/app/lib/thunks/authThunks";
-import { SESSIONTOKEN_ENDPOINT } from "@/app/lib/api";
+import { SESSIONTOKEN_ENDPOINT, LIVENESSPROVIDER, SMILE_SESSIONTOKEN_ENDPOINT } from "@/app/lib/api";
 import { useQoreIdSdk } from "@/app/lib/qoreidShim";
+import SmileIdModal, { SmileModalData } from "@/app/components/SmileIdModal";
 import { useAppSelector } from "@/app/lib/hooks/useAppSelector";
 import { useAppDispatch } from "@/app/lib/hooks/useAppDispatch";
 import { prepareImageForUpload } from "@/app/lib/imageUpload";
@@ -33,6 +34,8 @@ const FacialVerificationScreen = () => {
   const [isVerifyingFace, setIsVerifyingFace] = useState(false);
   const [verificationError, setVerificationError] = useState("");
   const [showErrorModal, setShowErrorModal] = useState(false);
+  const [showSmileModal, setShowSmileModal] = useState(false);
+  const [smileModalData, setSmileModalData] = useState<SmileModalData | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<any>(null);
   const resolvedUserId = (userId as string) || (user?.id as string) || "";
@@ -165,6 +168,17 @@ const FacialVerificationScreen = () => {
 
   const { launchQoreId } = useQoreIdSdk({ onResult: onQoreResult });
 
+  const handleSmileSuccess = async (result: any) => {
+    setShowSmileModal(false);
+    console.log("[FacialVerificationScreen] Smile ID success result:", result);
+  };
+
+  const handleSmileError = (error: any) => {
+    setShowSmileModal(false);
+    console.error("[FacialVerificationScreen] Smile ID error:", error);
+    presentError(error?.message || error?.error || "Smile ID verification failed");
+  };
+
   const handleLaunchBVNLiveness = async () => {
     if (!bvn) {
       setVerificationError("BVN not provided for liveness");
@@ -173,13 +187,98 @@ const FacialVerificationScreen = () => {
     }
 
     const reference = `${bvn}_${Date.now()}`;
-    const body = { type: "collection", productCode: "liveness_bvn", reference };
-
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (token) headers.Authorization = `Bearer ${token}`;
 
     try {
       setIsVerifyingFace(true);
+
+      // 1. Call LIVENESSPROVIDER first to check which provider to use
+      let provider = "";
+      try {
+        const providerResp = await fetch(LIVENESSPROVIDER(), {
+          method: "GET",
+          headers,
+        });
+        if (providerResp.ok) {
+          const providerJson = await providerResp.json().catch(() => ({}));
+          provider =
+            providerJson?.provider ||
+            providerJson?.data?.provider ||
+            "";
+        }
+      } catch (e) {
+        console.warn("Failed to check LIVENESSPROVIDER, falling back to default:", e);
+      }
+
+      // 2. If provider is "SMILE", call SMILE_SESSIONTOKEN_ENDPOINT
+      if (String(provider || "").trim().toUpperCase() === "SMILE") {
+        const userDetails = {
+          given_names: user?.first_name || user?.firstName || "",
+          last_name: user?.last_name || user?.lastName || "",
+          email: user?.email || "",
+          phone_number: user?.phone || "",
+        };
+
+        const smilePayload = {
+          id_number: String(bvn),
+          consent: {
+            granted: true,
+            granted_at: new Date().toISOString(),
+            notice_language: "EN",
+            notice_privacy_policy_url: "https://www.ellingtonbank.com/privacy",
+          },
+          user_details: userDetails,
+        };
+
+        const smileResp = await fetch(SMILE_SESSIONTOKEN_ENDPOINT(), {
+          method: "POST",
+          headers,
+          body: JSON.stringify(smilePayload),
+        });
+
+        const smileJson = await smileResp.json().catch(() => ({}));
+        console.log("\n==================== [FacialVerification] SMILE TOKEN RESPONSE ====================");
+        console.log(JSON.stringify(smileJson, null, 2));
+        console.log("===================================================================================\n");
+        if (!smileResp.ok) {
+          const message =
+            smileJson?.data?.message ||
+            smileJson?.message ||
+            `Smile session token request failed (${smileResp.status})`;
+          setVerificationError(message);
+          setShowErrorModal(true);
+          return;
+        }
+
+        const smileToken =
+          smileJson?.data?.token ||
+          smileJson?.token ||
+          smileJson?.data?.session_token ||
+          smileJson?.session_token ||
+          smileJson?.data?.jwt ||
+          smileJson?.jwt;
+
+        if (!smileToken && !smileJson?.data) {
+          setVerificationError("Session token not returned from server");
+          setShowErrorModal(true);
+          return;
+        }
+
+        setSmileModalData({
+          token: smileToken,
+          bvn: String(bvn),
+          userDetails,
+          reference: smileJson?.data?.reference || smileJson?.reference || reference,
+          partnerId: smileJson?.data?.partner_id || smileJson?.partner_id,
+          lambdaUrl: smileJson?.data?.lambda_url || smileJson?.lambda_url,
+        });
+        setShowSmileModal(true);
+        return;
+      }
+
+      // 3. Otherwise use the current process (QoreID)
+      const body = { type: "collection", productCode: "liveness_bvn", reference };
       const resp = await fetch(SESSIONTOKEN_ENDPOINT(), {
         method: "POST",
         headers,
@@ -426,6 +525,17 @@ const FacialVerificationScreen = () => {
         onDismiss={() => setShowErrorModal(false)}
       />
       <FaceVerificationProgressModal visible={isVerifyingFace} />
+      <SmileIdModal
+        visible={showSmileModal}
+        data={smileModalData}
+        skipApiSubmission={false}
+        onSuccess={handleSmileSuccess}
+        onError={handleSmileError}
+        onClose={() => {
+          setShowSmileModal(false);
+          setIsVerifyingFace(false);
+        }}
+      />
     </>
   );
 };

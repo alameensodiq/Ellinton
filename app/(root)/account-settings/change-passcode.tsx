@@ -70,23 +70,24 @@ const ChangePasscodeScreen = () => {
       <SafeAreaView className="flex-1 bg-primary-100 px-4">
         <Header title="Change Passcode" showCancel />
         <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
           className="flex-1"
-          keyboardVerticalOffset={Platform.OS === "ios" ? 64 : 20}
+          keyboardVerticalOffset={Platform.OS === "ios" ? 10 : 0}
         >
           <ScrollView
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ flexGrow: 1, paddingBottom: 120 }}
+            automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
+            contentContainerStyle={{ flexGrow: 1, paddingBottom: 260 }}
           >
-            <CustomText size="xxl" className="mb-6">
+            <CustomText size="xxl" className="mb-4">
               Change your passcode
             </CustomText>
-            <CustomText size="lg" className="mb-6" secondary>
+            <CustomText size="lg" className="mb-4" secondary>
               Enter your current passcode and create a new 6-digit passcode.
             </CustomText>
-            <View className="mb-10">
-              <Text className="text-white text-sm mb-3">Current passcode</Text>
+            <View className="mb-6">
+              <Text className="text-white text-sm mb-2">Current passcode</Text>
               <OtpInput
                 digitCount={6}
                 value={currentPasscode}
@@ -95,8 +96,8 @@ const ChangePasscodeScreen = () => {
                 inputStyle="h-16 w-14"
               />
             </View>
-            <View className="mb-10">
-              <Text className="text-white text-sm mb-3">New passcode</Text>
+            <View className="mb-6">
+              <Text className="text-white text-sm mb-2">New passcode</Text>
               <OtpInput
                 digitCount={6}
                 value={newPasscode}
@@ -106,7 +107,7 @@ const ChangePasscodeScreen = () => {
               />
             </View>
             <View className="mb-6">
-              <CustomText className="mb-3">Confirm new passcode</CustomText>
+              <CustomText className="mb-2">Confirm new passcode</CustomText>
               <OtpInput
                 digitCount={6}
                 value={confirmPasscode}

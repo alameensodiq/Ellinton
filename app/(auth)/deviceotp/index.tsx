@@ -57,7 +57,7 @@ const DeviceOtpScreen = () => {
   const [errorMessage, setErrorMessage] = useState("");
   const [errorMessage2, setErrorMessage2] = useState("");
   const [remainingTime, setRemainingTime] = useState(30);
-  const [intervalId, setIntervalId] = useState<number | null>(null);
+  const [intervalId, setIntervalId] = useState<ReturnType<typeof setInterval> | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 

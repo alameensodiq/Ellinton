@@ -53,7 +53,7 @@ export default function InternetServicesPayment() {
   const [customAmount, setCustomAmount] = useState("");
 
   const [contactsVisible, setContactsVisible] = useState(false);
-  const [contacts, setContacts] = useState<Contacts.Contact[]>([]);
+  const [contacts, setContacts] = useState<Contacts.ExistingContact[]>([]);
   const [contactsLoading, setContactsLoading] = useState(false);
   const [contactSearch, setContactSearch] = useState("");
 
@@ -154,7 +154,7 @@ export default function InternetServicesPayment() {
     });
   }, [contacts, contactSearch]);
 
-  const selectContact = (contact: Contacts.Contact) => {
+  const selectContact = (contact: Contacts.ExistingContact) => {
     const value = contact.phoneNumbers?.[0]?.number || contact.name || "";
     setAccountId(value);
     setContactsVisible(false);

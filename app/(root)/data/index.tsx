@@ -54,7 +54,7 @@ export default function BuyData() {
   } = useSelector((state: RootState) => state.bills);
 
   const [contactsSheetVisible, setContactsSheetVisible] = useState(false);
-  const [contacts, setContacts] = useState<Contacts.Contact[]>([]);
+  const [contacts, setContacts] = useState<Contacts.ExistingContact[]>([]);
   const [contactSearch, setContactSearch] = useState("");
   const [contactsLoading, setContactsLoading] = useState(false);
   const [validating, setValidating] = useState(false);

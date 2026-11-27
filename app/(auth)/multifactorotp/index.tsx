@@ -40,7 +40,7 @@ const MultiFactorOtpScreen = () => {
   const [otp, setOtp] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [remainingTime, setRemainingTime] = useState(30);
-  const [intervalId, setIntervalId] = useState<number | null>(null);
+  const [intervalId, setIntervalId] = useState<ReturnType<typeof setInterval> | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const startCountdown = () => {

@@ -121,6 +121,7 @@ const DetailRow = ({
       justifyContent: "space-between",
       alignItems: "flex-start",
       paddingVertical: 9,
+      columnGap: 12,
     }}
   >
     <Text
@@ -128,17 +129,23 @@ const DetailRow = ({
         fontSize: 14,
         fontWeight: "600",
         color: "#2B2D12",
-        flex: 1,
+        flexShrink: 0,
+        maxWidth: "42%",
       }}
     >
       {label}
     </Text>
-    <View style={{ flex: 1.6, alignItems: "flex-end" }}>
+    <View style={{ flex: 1, alignItems: "flex-end" }}>
       <TouchableOpacity
         disabled={!onCopy}
         onPress={onCopy}
         activeOpacity={0.7}
-        style={{ flexDirection: "row", alignItems: "center" }}
+        style={{
+          flexDirection: "row",
+          alignItems: "flex-start",
+          justifyContent: "flex-end",
+          maxWidth: "100%",
+        }}
       >
         <Text
           style={{
@@ -146,6 +153,7 @@ const DetailRow = ({
             fontWeight: "700",
             color: "#1C1E0A",
             textAlign: "right",
+            flexShrink: 1,
           }}
         >
           {value}
@@ -155,7 +163,7 @@ const DetailRow = ({
             name="copy-outline"
             size={15}
             color="#1C1E0A"
-            style={{ marginLeft: 6 }}
+            style={{ marginLeft: 6, marginTop: 2 }}
           />
         )}
       </TouchableOpacity>
@@ -220,6 +228,7 @@ export default function TransactionReceiptView({
   const closeBottomSheet = () => setShareBottomSheetVisible(false);
 
   const statusInfo = getStatusDetails(receiptData.status);
+  console.log(receiptData)
   const formattedDate =
     formatDate(receiptData.date) ||
     receiptData.date ||
@@ -521,7 +530,7 @@ export default function TransactionReceiptView({
 
             {!!(receiptData.narration || receiptData.remark) && (
               <DetailRow
-                label="Narration"
+                label="Remark"
                 value={cleanNarration(receiptData.narration || receiptData.remark || "")}
               />
             )}

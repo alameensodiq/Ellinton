@@ -18,8 +18,9 @@ import { MaterialCommunityIcons, Feather } from "@expo/vector-icons";
 import Header from "@/app/components/header-back";
 import BottomSheet from "@/app/components/BottomSheet";
 import FaceVerificationProgressModal from "@/app/components/FaceVerificationProgressModal";
-import { ONBOARDING_ENDPOINT, SESSIONTOKEN_ENDPOINT } from "@/app/lib/api";
+import { ONBOARDING_ENDPOINT, SESSIONTOKEN_ENDPOINT, LIVENESSPROVIDER, SMILE_SESSIONTOKEN_ENDPOINT } from "@/app/lib/api";
 import { useQoreIdSdk } from "@/app/lib/qoreidShim";
+import SmileIdModal, { SmileModalData } from "@/app/components/SmileIdModal";
 import { useAppSelector } from "@/app/lib/hooks/useAppSelector";
 import { useAppDispatch } from "@/app/lib/hooks/useAppDispatch";
 import { useRouter, useFocusEffect } from "expo-router";
@@ -62,7 +63,7 @@ const MAX_TIER3_DOCUMENT_BYTES = 4 * 1024 * 1024;
 const MAX_TIER3_DOCUMENT_LABEL = "4 MB";
 const SESSION_TOKEN_TIMEOUT_MS = 30 * 1000;
 // Max time to wait for our backend to return the liveness result (after QoreID finishes).
-const FACE_VERIFICATION_TIMEOUT_MS = 30 * 1000;
+const FACE_VERIFICATION_TIMEOUT_MS = 45 * 1000;
 // Safety net only: if QoreID never calls back (e.g. user closes it), stop the loader.
 const QOREID_RESULT_WATCHDOG_MS = 5 * 60 * 1000;
 
@@ -349,15 +350,21 @@ export default function AccountLimitsScreen() {
   const onQoreResult = async () => {
     // QoreID has responded, so the "no callback" safety net is no longer needed.
     clearQoreIdWatchdog();
-    if (isCheckingLiveness.current) return;
-
-    const request = livenessRequest.current;
-    if (!request) {
-      setIsVerifyingFace(false);
-      // showFb("error", "Verification", "Unable to confirm the liveness result.");
+    if (isCheckingLiveness.current) {
+      console.log("[onQoreResult] Already checking liveness, skipping duplicate call.");
       return;
     }
 
+    const request = livenessRequest.current;
+    if (!request) {
+      console.warn("[onQoreResult] livenessRequest.current is null! Cannot poll.");
+      setIsVerifyingFace(false);
+      showFb("error", "Verification", "Unable to confirm the liveness result.");
+      return;
+    }
+
+    console.log("[onQoreResult] Starting verification polling for reference:", request.reference);
+    setIsVerifyingFace(true);
     isCheckingLiveness.current = true;
     const controller = new AbortController();
     let didResultTimeout = false;
@@ -367,9 +374,10 @@ export default function AccountLimitsScreen() {
       controller.abort();
     }, FACE_VERIFICATION_TIMEOUT_MS);
     try {
-      // QoreID completes first; allow the provider time to persist the result
+      // Allow the provider time to persist the result
       // before asking our backend for the definitive verification status.
-      await new Promise((resolve) => setTimeout(resolve, 5000));
+      // console.log("[onQoreResult] Waiting initial delay (3s) before first poll...");
+      await new Promise((resolve) => setTimeout(resolve, 3000));
 
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (token) headers.Authorization = `Bearer ${token}`;
@@ -379,8 +387,12 @@ export default function AccountLimitsScreen() {
       let payload: any;
       let result: any;
       let status = "";
+      let attempts = 0;
       do {
-        response = await fetch(ONBOARDING_ENDPOINT(request.reference), {
+        attempts++;
+        const endpointUrl = ONBOARDING_ENDPOINT(request.reference);
+        console.log(`[onQoreResult] Poll attempt #${attempts} -> GET ${endpointUrl}`);
+        response = await fetch(endpointUrl, {
           method: "GET",
           headers,
           signal: controller.signal,
@@ -388,8 +400,15 @@ export default function AccountLimitsScreen() {
         payload = await response.json().catch(() => ({}));
         result = payload?.data ?? payload;
         status = String(result?.status ?? "").toLowerCase();
+        console.log(`[onQoreResult] Poll #${attempts} status: "${status}", response.ok: ${response.ok}`, payload);
 
-        if (status !== "pending") break;
+        const isStillPending =
+          status === "pending" ||
+          status === "processing" ||
+          status === "in_progress" ||
+          status === "queued";
+
+        if (!isStillPending) break;
         if (Date.now() >= pollDeadline) {
           didLivenessTimeout = true;
           break;
@@ -398,6 +417,7 @@ export default function AccountLimitsScreen() {
       } while (Date.now() < pollDeadline);
 
       const verified = response.ok && status === "successful";
+      console.log(`[onQoreResult] Polling completed. verified: ${verified}, final status: "${status}"`);
 
       if (verified) {
         // Refresh the Redux user state so the new BVN/KYC status is reflected
@@ -419,24 +439,52 @@ export default function AccountLimitsScreen() {
         );
       }
     } catch (error: any) {
+      const errorMsg = String(error?.message || "").toLowerCase();
+      const isAbort = error?.name === "AbortError" || errorMsg.includes("abort");
+      if (isAbort) {
+        // console.log("[onQoreResult] Polling timeout reached (30s).");
+      } else {
+        // console.error("[onQoreResult] Error during liveness check:", error);
+      }
       setIsVerifyingFace(false);
       showFbAfterDismiss(
         "error",
         "Verification Failed",
         didLivenessTimeout
           ? "BVN liveness check inconclusive please try again"
-          : didResultTimeout
+          : (didResultTimeout || isAbort)
             ? "Verification is taking too long. Please try again."
-            : "Something went wrong, Please try again"
+            : error?.message || "Something went wrong, Please try again"
       );
     } finally {
       clearTimeout(resultTimeoutId);
       livenessRequest.current = null;
       isCheckingLiveness.current = false;
+      setIsVerifyingFace(false);
     }
   };
 
   const { launchQoreId } = useQoreIdSdk({ onResult: onQoreResult });
+
+  const [showSmileModal, setShowSmileModal] = useState(false);
+  const [smileModalData, setSmileModalData] = useState<SmileModalData | null>(null);
+
+  const handleSmileSuccess = async (result: any) => {
+    setShowSmileModal(false);
+    console.log("[AccountLimits] Smile ID success result:", result);
+    // Allow the native full-screen modal time to dismiss cleanly before presenting the progress modal
+    setTimeout(() => {
+      setIsVerifyingFace(true);
+      onQoreResult();
+    }, 350);
+  };
+
+  const handleSmileError = (error: any) => {
+    setShowSmileModal(false);
+    setIsVerifyingFace(false);
+    // console.error("[AccountLimits] Smile ID error:", error);
+    showFb("error", "Verification Failed", error?.message || error?.error || "Smile ID verification failed");
+  };
 
   const hasAccount = Boolean(user?.account_number);
   const kycLevel = hasAccount ? (user?.kyc_level || 1) : 0;
@@ -1458,11 +1506,115 @@ export default function AccountLimitsScreen() {
 
     const reference = `${rawBvn}_${Date.now()}`;
     livenessRequest.current = { reference, bvn: String(rawBvn) };
-    console.log(rawBvn)
-    const body = { type: "collection", productCode: "liveness_bvn", reference };
+    isCheckingLiveness.current = false;
+    console.log(rawBvn);
 
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (token) headers.Authorization = `Bearer ${token}`;
+
+    setIsVerifyingFace(true);
+
+    // 1. Check LIVENESSPROVIDER first to check which provider to use
+    let provider = "";
+    try {
+      const providerResp = await fetch(LIVENESSPROVIDER(), {
+        method: "GET",
+        headers,
+      });
+      if (providerResp.ok) {
+        const providerJson = await providerResp.json().catch(() => ({}));
+        provider =
+          providerJson?.provider ||
+          providerJson?.data?.provider ||
+          "";
+      }
+    } catch (e) {
+      console.warn("Failed to check LIVENESSPROVIDER, falling back to default:", e);
+    }
+
+    // 2. If response is { "provider": "SMILE" }, call SMILE_SESSIONTOKEN_ENDPOINT
+    if (String(provider || "").trim().toUpperCase() === "SMILE") {
+      try {
+        const userDetails = {
+          given_names: user?.first_name || user?.firstName || "",
+          last_name: user?.last_name || user?.lastName || "",
+          email: user?.email || "",
+          phone_number: user?.phone || "",
+          // given_names: "Amina Fatou",
+          // last_name: "Clearwater",
+          // email: "amina.clearwater@example.com",
+          // phone_number: user?.phone || "",
+        };
+
+        const smilePayload = {
+          id_number: String(rawBvn),
+          consent: {
+            granted: true,
+            granted_at: new Date().toISOString(),
+            notice_language: "EN",
+            notice_privacy_policy_url: "https://www.ellingtonbank.com/privacy",
+          },
+          user_details: userDetails,
+        };
+
+        const smileResp = await fetch(SMILE_SESSIONTOKEN_ENDPOINT(), {
+          method: "POST",
+          headers,
+          body: JSON.stringify(smilePayload),
+        });
+
+        const smileJson = await smileResp.json().catch(() => ({}));
+        console.log("\n==================== [AccountLimits] SMILE TOKEN RESPONSE ====================");
+        console.log(JSON.stringify(smileJson, null, 2));
+        console.log("==============================================================================\n");
+        if (!smileResp.ok) {
+          showFb(
+            "error",
+            "BVN Verification",
+            smileJson?.data?.message || smileJson?.message || "Failed to start Smile ID verification"
+          );
+          setIsVerifyingFace(false);
+          return;
+        }
+
+
+        const smileToken =
+          smileJson?.data?.token ||
+          smileJson?.token ||
+          smileJson?.data?.session_token ||
+          smileJson?.session_token ||
+          smileJson?.data?.jwt ||
+          smileJson?.jwt;
+
+        if (!smileToken && !smileJson?.data) {
+          showFb("error", "Session Token Error", "Smile ID session token not returned from server");
+          setIsVerifyingFace(false);
+          return;
+        }
+
+        const resolvedRef = smileJson?.data?.reference || smileJson?.reference || reference;
+        livenessRequest.current = { reference: resolvedRef, bvn: String(rawBvn) };
+
+        setSmileModalData({
+          token: smileToken,
+          bvn: String(rawBvn),
+          userDetails,
+          reference: resolvedRef,
+          partnerId: smileJson?.data?.partner_id || smileJson?.partner_id,
+          lambdaUrl: smileJson?.data?.lambda_url || smileJson?.lambda_url,
+        });
+        setShowSmileModal(true);
+        setIsVerifyingFace(false);
+        return;
+      } catch (error: any) {
+        showFb("error", "Launch Error", error?.message || "Failed to initialize Smile ID verification");
+        setIsVerifyingFace(false);
+        return;
+      }
+    }
+
+    // 3. Otherwise use the current process (QoreID)
+    const body = { type: "collection", productCode: "liveness_bvn", reference };
 
     const controller = new AbortController();
     let didSessionTokenRequestTimeout = false;
@@ -2207,6 +2359,17 @@ export default function AccountLimitsScreen() {
         </Pressable>
       </Modal>
       <FaceVerificationProgressModal visible={isVerifyingFace} />
+      <SmileIdModal
+        visible={showSmileModal}
+        data={smileModalData}
+        skipApiSubmission={false}
+        onSuccess={handleSmileSuccess}
+        onError={handleSmileError}
+        onClose={() => {
+          setShowSmileModal(false);
+          setIsVerifyingFace(false);
+        }}
+      />
     </SafeAreaView>
   );
 }

@@ -15,7 +15,7 @@ const signature = () => {
   const [paths, setPaths] = useState<string[]>([]);
   const [currentPath, setCurrentPath] = useState<string>("");
   const [isLoading, setIsLoading] = useState(false);
-  const viewShotRef = useRef<ViewShot>(null);
+  const viewShotRef = useRef<any>(null);
   const pathsRef = useRef<string[]>([]);
   const currentPathRef = useRef("");
   const dispatch = useDispatch<any>();

@@ -3,6 +3,7 @@
   "compilerOptions": {
     "strict": true,
     "jsx": "react-jsx",
+    "moduleSuffixes": [".ios", ".android", ""],
     "paths": {
       "@/*": ["./*"],
         "@firebase/auth": ["./node_modules/@firebase/auth/dist/rn/index.rn.d.ts"]

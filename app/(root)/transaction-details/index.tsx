@@ -164,6 +164,7 @@ export default function TransactionDetails() {
     : determineIsDebit(fallbackReceiptData);
 
   const activeTx: any = transactionReceipt || fallbackReceiptData || {};
+  console.log(activeTx)
 
   const txSenderName = activeTx.senderName || activeTx.sender || "";
   const txReceiverName = activeTx.receiverName || activeTx.beneficiaryName || activeTx.beneficiary || "";

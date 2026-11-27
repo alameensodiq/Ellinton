@@ -43,24 +43,26 @@ export default function ValidationResultCard({
         </View>
 
         {/* Customer Details */}
-        <View className="flex-row justify-between mb-2 py-3 border-b border-primary-300">
-          <Text className="text-accent-200 text-sm">Customer Name</Text>
-          <Text className="text-white font-semibold">{customer.customerName}</Text>
+        <View className="flex-row items-center justify-between mb-2 py-3 border-b border-primary-300">
+          <Text className="text-accent-200 text-sm shrink-0 mr-4">Customer Name</Text>
+          <Text className="text-white font-semibold text-right flex-1" numberOfLines={2}>
+            {customer.customerName}
+          </Text>
         </View>
 
-        <View className="flex-row justify-between mb-2 py-3 border-b border-primary-300">
-          <Text className="text-accent-200 text-sm">Meter Number</Text>
-          <Text className="text-white font-semibold">{customer.meterNumber}</Text>
+        <View className="flex-row items-center justify-between mb-2 py-3 border-b border-primary-300">
+          <Text className="text-accent-200 text-sm shrink-0 mr-4">Meter Number</Text>
+          <Text className="text-white font-semibold text-right flex-1">{customer.meterNumber}</Text>
         </View>
 
-        <View className="flex-row justify-between mb-2 py-3 border-b border-primary-300">
-          <Text className="text-accent-200 text-sm">Account Number</Text>
-          <Text className="text-white font-semibold">{customer.accountNumber}</Text>
+        <View className="flex-row items-center justify-between mb-2 py-3 border-b border-primary-300">
+          <Text className="text-accent-200 text-sm shrink-0 mr-4">Account Number</Text>
+          <Text className="text-white font-semibold text-right flex-1">{customer.accountNumber}</Text>
         </View>
 
-        <View className="flex-row justify-between mb-2 py-3 border-b border-primary-300">
-          <Text className="text-accent-200 text-sm">Customer Type</Text>
-          <Text className="text-white font-semibold">{customer.customerType}</Text>
+        <View className="flex-row items-center justify-between mb-2 py-3 border-b border-primary-300">
+          <Text className="text-accent-200 text-sm shrink-0 mr-4">Customer Type</Text>
+          <Text className="text-white font-semibold text-right flex-1">{customer.customerType}</Text>
         </View>
 
         <View className="flex-row justify-between mb-2 py-3 border-b border-primary-300">

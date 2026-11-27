@@ -12,6 +12,16 @@ export default function TransferSummaryCard({
   fee,
   totalDebit,
 }: TransferSummaryCardProps) {
+  const formattedTotalDebit =
+    typeof totalDebit === "number"
+      ? totalDebit % 1 !== 0
+        ? totalDebit.toLocaleString(undefined, {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })
+        : totalDebit.toLocaleString()
+      : totalDebit;
+
   return (
     <View className="bg-primary-400 rounded-2xl p-4 mb-4">
       <View className="pt-3">
@@ -28,7 +38,7 @@ export default function TransferSummaryCard({
         <View className="flex-row justify-between items-center mt-3">
           <Text className="text-white font-semibold">Total debit</Text>
           <Text className="text-white font-bold text-lg">
-            ₦{totalDebit.toLocaleString()}
+            ₦{formattedTotalDebit}
           </Text>
         </View>
       </View>
