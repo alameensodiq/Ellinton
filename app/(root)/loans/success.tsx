@@ -1,64 +1,173 @@
-import React from "react";
-import { View, Text, TouchableOpacity } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import Button from "@/app/components/Button";
+import React, { useMemo } from "react";
+import { View, Text, StatusBar, TouchableOpacity, Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import AmountCard from "@/app/components/home/cards/AmountCard";
+import { Ionicons } from "@expo/vector-icons";
 
-const LoanSuccess = () => {
+import { useAppSelector } from "@/app/lib/hooks/useAppSelector";
+import {
+  LOAN_COLORS,
+  LoanHeader,
+  NextPaymentCalendarCard,
+  formatNaira,
+  formatWeekdayShortDate,
+} from "@/app/components/loans/LoanShared";
+
+export default function LoanReceivedScreen() {
   const router = useRouter();
-  const { amount, status, message } = useLocalSearchParams<{
+  const params = useLocalSearchParams<{
     amount?: string;
-    status?: string;
-    message?: string;
+    loanId?: string;
+    accountNumber?: string;
+    nextAmount?: string;
+    nextDueDateIso?: string;
+    totalPayments?: string;
   }>();
 
-  const rawAmount = Array.isArray(amount) ? amount[0] : amount || "0";
-  const rawStatus = Array.isArray(status) ? status[0] : status || "success";
-  const rawMessage = Array.isArray(message) ? message[0] : message || "";
-  const isFailed = rawStatus.toLowerCase() === "failed";
+  const user = useAppSelector((s) => s.auth.user);
+  const accountInfo = useAppSelector((s) => s.accounts.accountInfo);
+
+  const amount = Number(params.amount || 0);
+  const nextAmount = Number(params.nextAmount || 0);
+  const totalPayments = Math.max(1, Number(params.totalPayments || 1));
+  const accountNumber =
+    params.accountNumber ||
+    accountInfo?.accountNumber ||
+    user?.account_number ||
+    "";
+
+  const nextDueDate = useMemo(() => {
+    if (params.nextDueDateIso) {
+      const parsed = new Date(params.nextDueDateIso);
+      if (!Number.isNaN(parsed.getTime())) return parsed;
+    }
+    return new Date(Date.now() + 7 * 86400000);
+  }, [params.nextDueDateIso]);
 
   return (
-    <SafeAreaView className="flex-1 bg-primary-100 px-6">
-      <View className="flex-row justify-start items-center pt-4 pb-6">
-        <TouchableOpacity onPress={() => router.replace("/(root)/(tabs)")}>
-          <Ionicons name="close" size={30} color="#fff" />
+    <SafeAreaView style={{ flex: 1, backgroundColor: LOAN_COLORS.bg }}>
+      <StatusBar barStyle="dark-content" />
+
+      <LoanHeader
+        hideClose
+        rightText="Done"
+        onRightPress={() => router.replace("/(root)/(tabs)")}
+      />
+
+      <View
+        style={{
+          flex: 1,
+          paddingHorizontal: 20,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        {/* Soft Green Checkmark Circle */}
+        <View
+          style={{
+            width: 84,
+            height: 84,
+            borderRadius: 42,
+            backgroundColor: "#EDF4E3",
+            alignItems: "center",
+            justifyContent: "center",
+            marginBottom: 24,
+          }}
+        >
+          <View
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 22,
+              borderWidth: 2.5,
+              borderColor: LOAN_COLORS.green,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Ionicons name="checkmark" size={24} color={LOAN_COLORS.green} />
+          </View>
+        </View>
+
+        <Text
+          style={{
+            fontFamily: "OutfitBold",
+            fontSize: 18,
+            color: LOAN_COLORS.ink,
+          }}
+        >
+          Loan received
+        </Text>
+
+        <Text
+          style={{
+            fontFamily: "OutfitBold",
+            fontSize: 32,
+            color: LOAN_COLORS.ink,
+            marginTop: 8,
+            letterSpacing: -0.5,
+          }}
+        >
+          {formatNaira(amount)}
+        </Text>
+
+        <Text
+          style={{
+            fontFamily: "OutfitMedium",
+            fontSize: 13.5,
+            color: LOAN_COLORS.muted,
+            textAlign: "center",
+            marginTop: 8,
+            marginBottom: 26,
+            lineHeight: 20,
+          }}
+        >
+          {accountNumber
+            ? `Credited to your Ellington MFB account ${accountNumber}.`
+            : "Credited to your Ellington MFB account."}
+        </Text>
+
+        {nextAmount > 0 && (
+          <NextPaymentCalendarCard
+            amount={nextAmount}
+            subtitle={`1 of ${totalPayments} · ${formatWeekdayShortDate(nextDueDate)}`}
+            dueDate={nextDueDate}
+            onPress={() => router.replace("/(root)/loans")}
+          />
+        )}
+      </View>
+
+      {/* Bottom Outlined "View loan" Button */}
+      <View
+        style={{
+          paddingHorizontal: 18,
+          paddingBottom: Platform.OS === "ios" ? 16 : 22,
+        }}
+      >
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => router.replace("/(root)/loans")}
+          style={{
+            height: 54,
+            borderRadius: 14,
+            borderWidth: 1,
+            borderColor: "#C7C8BC",
+            backgroundColor: "transparent",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Text
+            style={{
+              fontFamily: "OutfitBold",
+              fontSize: 15.5,
+              color: LOAN_COLORS.ink,
+            }}
+          >
+            View loan
+          </Text>
         </TouchableOpacity>
-      </View>
-
-      <View className="flex-1 justify-center space-y-6">
-        <AmountCard
-          amount={rawAmount}
-          description={isFailed ? "Loan application" : "Loan application"}
-        />
-        <Text className="text-8xl text-center mt-10">
-          {isFailed ? "×" : "🎉"}
-        </Text>
-
-        <Text className="text-3xl font-bold text-white leading-normal text-center mt-4">
-          {isFailed ? "Loan failed" : "Loan successful"}
-        </Text>
-
-        <Text className="text-accent-100 text-center text-base leading-relaxed mt-4">
-          {rawMessage ||
-            (isFailed
-              ? `Your loan application for ₦${rawAmount} could not be completed.`
-              : `Your loan application for ₦${rawAmount} was submitted successfully.`)}
-        </Text>
-      </View>
-
-      <View className="pb-6">
-        <Button
-          title={isFailed ? "Back to loans" : "Done"}
-          variant="primary"
-          onPress={() =>
-            router.replace(isFailed ? "/(root)/loans/step1" : "/(root)/(tabs)")
-          }
-        />
       </View>
     </SafeAreaView>
   );
-};
-
-export default LoanSuccess;
+}

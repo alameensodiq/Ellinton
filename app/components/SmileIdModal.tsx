@@ -43,7 +43,7 @@ interface SmileIdModalProps {
 }
 
 // Set to true for Sandbox / Testing, false for Production
-const USE_SANDBOX = true;
+const USE_SANDBOX = false;
 
 function safeBase64Decode(str: string): string {
   if (typeof atob === "function") {

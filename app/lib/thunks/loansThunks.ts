@@ -227,6 +227,7 @@ export interface CalculateLoanPayload {
   tenureInDays: number;
   interestRate: number;
   repaymentFrequency: string;
+  productCode?: string;
 }
 
 export interface ApplyLoanPayload {
@@ -234,6 +235,8 @@ export interface ApplyLoanPayload {
   loanAmount: number;
   tenorInDays: number;
   repaymentFrequency: string;
+  interestRate?: number;
+  transactionPin?: string;
   address: {
     address: string;
     state: string;

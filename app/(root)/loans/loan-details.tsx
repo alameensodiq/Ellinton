@@ -5,399 +5,417 @@ import {
   StatusBar,
   ScrollView,
   TouchableOpacity,
+  ActivityIndicator,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
-
-import Header from "@/app/components/header-back";
-import CustomText from "@/app/components/CustomText";
 
 import { fetchLoanById } from "@/app/lib/thunks/loansThunks";
 import { useAppDispatch } from "@/app/lib/hooks/useAppDispatch";
 import { useAppSelector } from "@/app/lib/hooks/useAppSelector";
+import {
+  LOAN_COLORS,
+  COMPLETED_LOAN_STATUSES,
+  LoanHeader,
+  RepaymentTimelineCard,
+  LoanAgreementModal,
+  formatNaira,
+  formatShortDate,
+  getFrequencySummary,
+  normalizeLoanSchedules,
+} from "@/app/components/loans/LoanShared";
 
-const LoanDetails = () => {
+export default function LoanDetailsScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const params = useLocalSearchParams<{ id?: string; loanId?: string }>();
+  const loanId = String(params.id || params.loanId || "");
 
-  const { id } = useLocalSearchParams<{ id?: string }>();
-
-  const { selectedLoan, isLoading } = useAppSelector((s) => s.loans);
-
-  const [hideAmount, setHideAmount] = useState(false);
-
-  const formatMoney = (val: any) => {
-    const n = Number(val || 0);
-    if (Number.isNaN(n)) return "0";
-    return n.toLocaleString();
-  };
-
-  const formatDate = (iso?: string) => {
-    if (!iso) return "";
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10);
-    return d.toLocaleDateString(undefined, {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  };
-
-  const loadLoan = async () => {
-    if (!id) return;
-    await dispatch(fetchLoanById(String(id)) as any)
-      .unwrap()
-      .catch(() => null);
-  };
+  const { loans, selectedLoan, isLoading } = useAppSelector((s) => s.loans);
+  const [agreementVisible, setAgreementVisible] = useState(false);
 
   useEffect(() => {
-    loadLoan();
-  }, [id]);
+    if (loanId) {
+      dispatch(fetchLoanById(loanId));
+    }
+  }, [dispatch, loanId]);
 
-  const loan = selectedLoan;
+  const loan = useMemo(() => {
+    if (selectedLoan && String(selectedLoan.id) === loanId) {
+      return selectedLoan;
+    }
+    const found = loans.find((l) => String(l.id) === loanId);
+    return found || selectedLoan || null;
+  }, [loans, selectedLoan, loanId]);
 
-  const status = String(loan?.status || "active");
-  const normalizedStatus = status.toLowerCase();
-  const statusLabel =
-    normalizedStatus === "active"
-      ? "Active"
-      : normalizedStatus === "pending_disbursement"
-      ? "Pending disbursement"
-      : normalizedStatus === "completed"
-      ? "Completed"
-      : normalizedStatus === "overdue"
-      ? "Overdue"
-      : status;
+  const schedules = useMemo(() => normalizeLoanSchedules(loan), [loan]);
 
-  const productName = loan?.product_name || loan?.product_name || "Payday loan";
-  const amount = formatMoney((loan as any)?.amount);
-  const interestRate = formatMoney((loan as any)?.interest_rate).replace(
-    /,/g,
-    ""
+  const principal = Number(loan?.amount || 0);
+  const totalRepayment = Number(
+    loan?.total_repayment_expected || loan?.amount || 0
   );
-  const totalExpected = formatMoney((loan as any)?.total_repayment_expected);
-
-  const schedules = Array.isArray((loan as any)?.schedules)
-    ? (loan as any).schedules
-    : [];
-
-  const dueDate =
-    schedules?.[0]?.dueDate ||
-    schedules?.[0]?.paymentDueDate ||
-    schedules?.[0]?.repaymentDate ||
-    (loan as any)?.updated_at;
-
-  const appliedDate = (loan as any)?.created_at;
-
-  const bankName =
-    (loan as any)?.preferred_repayment_bank_code || "Not provided";
-
-  const isLoanCompleted =
-    normalizedStatus === "completed";
-  const firstPaidDate = schedules?.[0]?.updated_at || schedules?.[0]?.paid_at;
-
-  const SkeletonLine = ({ w = "w-24" }: { w?: string }) => (
-    <View className={`${w} h-4 rounded-full bg-white/10`} />
+  const interestAmount = Math.max(
+    0,
+    Math.round((totalRepayment - principal) * 100) / 100
   );
+  const monthlyRate = useMemo(() => {
+    const raw = Number(loan?.interest_rate || 3);
+    return Number.isFinite(raw) && raw > 0 ? raw : 3;
+  }, [loan?.interest_rate]);
 
-  const SkeletonSmall = ({ w = "w-16" }: { w?: string }) => (
-    <View className={`${w} h-3 rounded-full bg-white/10`} />
+  const aprPercent = Math.round(monthlyRate * 12);
+  const isCompleted = COMPLETED_LOAN_STATUSES.includes(
+    String(loan?.status || "").toLowerCase()
   );
+  const authorityLabel = isCompleted ? "Completed" : "Active";
+  const authorityColor = isCompleted ? LOAN_COLORS.muted : LOAN_COLORS.green;
 
-  const SkeletonCard = () => (
-    <ScrollView
-      className="flex-1"
-      contentContainerStyle={{ paddingBottom: 24 }}
-      showsVerticalScrollIndicator={false}
-    >
-      <View className="rounded-3xl mt-4 overflow-hidden">
-        <LinearGradient
-          colors={["#333419", "#333419"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={{ padding: 20 }}
-        >
-          <View className="flex-row items-center justify-between">
-            <SkeletonSmall w="w-20" />
-            <View className="h-6 w-20 rounded-full bg-white/10" />
-          </View>
-
-          <View className="flex-row items-center mt-3">
-            <View className="h-8 w-40 rounded-full bg-white/10" />
-            <View className="ml-3 h-6 w-6 rounded-full bg-white/10" />
-          </View>
-
-          <View className="mt-3">
-            <SkeletonSmall w="w-28" />
-          </View>
-
-          <View className="mt-5">
-            <View className="flex-row justify-between">
-              <View className="flex-1 pr-4">
-                <SkeletonSmall w="w-24" />
-                <View className="mt-2">
-                  <SkeletonLine w="w-16" />
-                </View>
-              </View>
-
-              <View className="flex-1 items-end">
-                <SkeletonSmall w="w-28" />
-                <View className="mt-2">
-                  <SkeletonLine w="w-24" />
-                </View>
-              </View>
-            </View>
-
-            <View className="h-[1px] bg-white/10 my-4" />
-
-            <View className="flex-row justify-between">
-              <View className="flex-1 pr-4">
-                <SkeletonSmall w="w-16" />
-                <View className="mt-2">
-                  <SkeletonLine w="w-28" />
-                </View>
-              </View>
-
-              <View className="flex-1 items-end">
-                <SkeletonSmall w="w-16" />
-                <View className="mt-2">
-                  <SkeletonLine w="w-24" />
-                </View>
-              </View>
-            </View>
-
-            <View className="mt-4">
-              <SkeletonSmall w="w-16" />
-              <View className="mt-2">
-                <SkeletonLine w="w-24" />
-              </View>
-            </View>
-          </View>
-        </LinearGradient>
-      </View>
-
-      <View className="mt-4">
-        <SkeletonLine w="w-40" />
-        <View className="mt-4">
-          <View className="bg-primary-500 rounded-3xl p-5 border border-white/5 mb-3">
-            <View className="flex-row items-center justify-between">
-              <SkeletonLine w="w-24" />
-              <View className="h-6 w-20 rounded-full bg-white/10" />
-            </View>
-            <View className="mt-3">
-              <SkeletonSmall w="w-32" />
-            </View>
-          </View>
-
-          <View className="bg-primary-500 rounded-3xl p-5 border border-white/5 mb-3">
-            <View className="flex-row items-center justify-between">
-              <SkeletonLine w="w-24" />
-              <View className="h-6 w-20 rounded-full bg-white/10" />
-            </View>
-            <View className="mt-3">
-              <SkeletonSmall w="w-32" />
-            </View>
-          </View>
-        </View>
-      </View>
-    </ScrollView>
+  const frequencyLabel = getFrequencySummary(
+    loan?.repayment_frequency,
+    schedules.length || 1
   );
 
   return (
-    <SafeAreaView className="flex-1 bg-primary-100 px-4">
-      <StatusBar barStyle="light-content" />
+    <SafeAreaView style={{ flex: 1, backgroundColor: LOAN_COLORS.bg }}>
+      <StatusBar barStyle="dark-content" />
 
-      <Header
-        title="Loan details"
-        rightIconName="refresh-outline"
-        onRightPress={() => router.push("/(root)/loans/loan-history")}
-      />
+      <LoanHeader title="Loan details" onClose={() => router.back()} />
 
-      {!id ? (
-        <View className="flex-1 items-center justify-center">
-          <CustomText className="text-white/80">Loan not found</CustomText>
+      {isLoading && !loan ? (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+          <ActivityIndicator color={LOAN_COLORS.cta} />
         </View>
-      ) : isLoading && !loan ? (
-        <SkeletonCard />
       ) : !loan ? (
-        <View className="flex-1 items-center justify-center">
-          <CustomText className="text-white/80">Loan not found</CustomText>
+        <View
+          style={{
+            flex: 1,
+            paddingHorizontal: 24,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Text
+            style={{
+              fontFamily: "OutfitBold",
+              fontSize: 16,
+              color: LOAN_COLORS.ink,
+            }}
+          >
+            Loan not found
+          </Text>
+          <Text
+            style={{
+              fontFamily: "OutfitMedium",
+              fontSize: 13.5,
+              color: LOAN_COLORS.muted,
+              marginTop: 6,
+              textAlign: "center",
+            }}
+          >
+            We could not load details for this loan right now.
+          </Text>
         </View>
       ) : (
         <ScrollView
-          className="flex-1"
-          contentContainerStyle={{ paddingBottom: 24 }}
           showsVerticalScrollIndicator={false}
+          contentContainerStyle={{
+            paddingHorizontal: 18,
+            paddingTop: 8,
+            paddingBottom: 36,
+          }}
         >
-          {/* Top card */}
-          <View className="rounded-3xl mt-4 bg-[#27280F] px-4 py-5">
-            <View className="flex-row items-start justify-between">
-              <View>
-                <CustomText size="sm" className="text-white/70 mb-1">
-                  Active loan
-                </CustomText>
-                <View className="flex-row items-center">
-                  <CustomText weight="bold" size="xl" className="text-white mb-0">
-                    {hideAmount ? "****" : `₦${amount}`}
-                  </CustomText>
-
-                  <TouchableOpacity
-                    className="ml-2"
-                    onPress={() => setHideAmount((p) => !p)}
-                  >
-                    <Ionicons
-                      name={hideAmount ? "eye-off-outline" : "eye-outline"}
-                      size={18}
-                      color="white"
-                    />
-                  </TouchableOpacity>
-                </View>
-
-                <CustomText size="sm" className="text-white/70 mt-1 mb-0">
-                  {productName}
-                </CustomText>
-              </View>
-
-              <View className="bg-green-500/20 px-3 py-1 rounded-full">
-                <CustomText size="xs" className="text-green-300 mb-0">
-                  {statusLabel}
-                </CustomText>
-              </View>
+          {/* Summary Card */}
+          <View
+            style={{
+              backgroundColor: LOAN_COLORS.card,
+              borderRadius: 18,
+              paddingHorizontal: 16,
+              paddingVertical: 16,
+              borderWidth: 1,
+              borderColor: LOAN_COLORS.border,
+              gap: 12,
+            }}
+          >
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: "OutfitMedium",
+                  fontSize: 14,
+                  color: LOAN_COLORS.muted,
+                }}
+              >
+                Loan amount
+              </Text>
+              <Text
+                style={{
+                  fontFamily: "OutfitBold",
+                  fontSize: 14.5,
+                  color: LOAN_COLORS.ink,
+                }}
+              >
+                {formatNaira(principal)}
+              </Text>
             </View>
 
-            <View className="mt-8">
-              <View className="flex-row justify-between">
-                <View className="flex-1 pr-4">
-                  <CustomText size="xs" className="text-white/60 mb-1">
-                    Interest Rate
-                  </CustomText>
-                  <CustomText weight="bold" className="text-white mb-0">
-                    {interestRate}%
-                  </CustomText>
-                </View>
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: "OutfitMedium",
+                  fontSize: 14,
+                  color: LOAN_COLORS.muted,
+                }}
+              >
+                Amount credited
+              </Text>
+              <Text
+                style={{
+                  fontFamily: "OutfitBold",
+                  fontSize: 14.5,
+                  color: LOAN_COLORS.ink,
+                }}
+              >
+                {formatNaira(principal)}
+              </Text>
+            </View>
 
-                <View className="flex-1 items-end">
-                  <CustomText size="xs" className="text-white/60 mb-1">
-                    Total Repayment
-                  </CustomText>
-                  <CustomText weight="bold" className="text-white mb-0">
-                    ₦{totalExpected}
-                  </CustomText>
-                </View>
-              </View>
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: "OutfitMedium",
+                  fontSize: 14,
+                  color: LOAN_COLORS.muted,
+                }}
+              >
+                Date received
+              </Text>
+              <Text
+                style={{
+                  fontFamily: "OutfitBold",
+                  fontSize: 14.5,
+                  color: LOAN_COLORS.ink,
+                }}
+              >
+                {formatShortDate(loan.created_at)}
+              </Text>
+            </View>
 
-              <View className="flex-row justify-between mt-6">
-                <View className="flex-1 pr-4">
-                  <CustomText size="xs" className="text-white/60 mb-1">
-                    Bank
-                  </CustomText>
-                  <CustomText weight="bold" className="text-white mb-0">
-                    {bankName}
-                  </CustomText>
-                </View>
+            {/* Dashed Divider */}
+            <View
+              style={{
+                borderBottomWidth: 1,
+                borderStyle: "dashed",
+                borderColor: "#E4E4DB",
+                marginVertical: 2,
+              }}
+            />
 
-                <View className="flex-1 items-end">
-                  <CustomText size="xs" className="text-white/60 mb-1">
-                    Applied
-                  </CustomText>
-                  <CustomText weight="bold" className="text-white mb-0">
-                    {formatDate(appliedDate)}
-                  </CustomText>
-                </View>
-              </View>
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: "OutfitMedium",
+                  fontSize: 14,
+                  color: LOAN_COLORS.muted,
+                }}
+              >
+                Interest ({monthlyRate}% a month)
+              </Text>
+              <Text
+                style={{
+                  fontFamily: "OutfitBold",
+                  fontSize: 14.5,
+                  color: LOAN_COLORS.ink,
+                }}
+              >
+                {formatNaira(interestAmount)}
+              </Text>
+            </View>
 
-              <View className="h-[1px] bg-white/10 my-4" />
-
-              <CustomText size="xs" className="text-white/60 mb-1">
-                Due date
-              </CustomText>
-              <CustomText weight="bold" className="text-white mb-0">
-                {formatDate(dueDate)}
-              </CustomText>
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: "OutfitBold",
+                  fontSize: 14.5,
+                  color: LOAN_COLORS.ink,
+                }}
+              >
+                Total repayment
+              </Text>
+              <Text
+                style={{
+                  fontFamily: "OutfitBold",
+                  fontSize: 15.5,
+                  color: LOAN_COLORS.ink,
+                }}
+              >
+                {formatNaira(totalRepayment)}
+              </Text>
             </View>
           </View>
 
-          {/* Repayment schedule */}
-          {schedules.length > 0 && (
-            <View className="mt-4">
-              <CustomText weight="bold" className="text-white mb-4">
-                Repayment Schedule
-              </CustomText>
+          {/* Repayments Timeline */}
+          <Text
+            style={{
+              fontFamily: "OutfitBold",
+              fontSize: 16,
+              color: LOAN_COLORS.ink,
+              marginTop: 22,
+              marginBottom: 12,
+            }}
+          >
+            Repayments
+          </Text>
 
-              <View className="bg-primary-400/80 rounded-3xl px-4 py-4">
-                {schedules.map((sch: any, idx: number) => {
-                  const amountToPay = Number(
-                    sch?.amount ?? sch?.repaymentAmountInNaira ?? sch?.total ?? 0
-                  );
-                  const due =
-                    sch?.dueDate || sch?.paymentDueDate || sch?.repaymentDate;
-                  const scheduleStatus = String(sch?.status || "").toLowerCase();
-                  const isPaid = isLoanCompleted || scheduleStatus === "paid";
+          <RepaymentTimelineCard items={schedules} />
 
-                  return (
-                    <View key={`${idx}`} className="flex-row">
-                      <View className="items-center mr-4">
-                        <View
-                          className={`w-8 h-8 rounded-full items-center justify-center border ${
-                            isPaid
-                              ? "bg-primary-200 border-primary-200"
-                              : "bg-primary-300/60 border-white/20"
-                          }`}
-                        >
-                          <Ionicons
-                            name={isPaid ? "checkmark" : "time-outline"}
-                            size={16}
-                            color="white"
-                          />
-                        </View>
-                        {idx !== schedules.length - 1 && (
-                          <View className="w-[1px] flex-1 bg-white/15 min-h-16" />
-                        )}
-                      </View>
-
-                      <View className="flex-1 pb-6">
-                        <View className="flex-row items-center justify-between">
-                          <CustomText weight="bold" className="text-white mb-0">
-                            ₦{formatMoney(amountToPay)}
-                          </CustomText>
-
-                          <View
-                            className={`px-3 py-1 rounded-full ${
-                              isPaid ? "bg-green-500/20" : "bg-[#FBCD58]"
-                            }`}
-                          >
-                            <CustomText
-                              size="xs"
-                              className={`${isPaid ? "text-green-300" : "text-[#7A5B00]"} mb-0`}
-                            >
-                              {isPaid ? "Paid" : "Pending"}
-                            </CustomText>
-                          </View>
-                        </View>
-
-                        <CustomText size="sm" className="text-white/80 mt-2 mb-0">
-                          Due: {formatDate(due)}
-                        </CustomText>
-
-                        {isPaid && (
-                          <CustomText size="xs" className="text-white/50 mt-1 mb-0">
-                            Paid: {formatDate(firstPaidDate || due)}
-                          </CustomText>
-                        )}
-
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
+          {/* Repayment Authority & GSI Card */}
+          <View
+            style={{
+              marginTop: 16,
+              backgroundColor: LOAN_COLORS.card,
+              borderRadius: 18,
+              paddingHorizontal: 16,
+              paddingVertical: 16,
+              borderWidth: 1,
+              borderColor: LOAN_COLORS.border,
+              gap: 14,
+            }}
+          >
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: "OutfitMedium",
+                  fontSize: 14,
+                  color: LOAN_COLORS.muted,
+                }}
+              >
+                Repayment authority
+              </Text>
+              <Text
+                style={{
+                  fontFamily: "OutfitBold",
+                  fontSize: 14,
+                  color: authorityColor,
+                }}
+              >
+                {authorityLabel}
+              </Text>
             </View>
-          )}
+
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: "OutfitMedium",
+                  fontSize: 14,
+                  color: LOAN_COLORS.muted,
+                }}
+              >
+                Global Standing Instruction
+              </Text>
+              <Text
+                style={{
+                  fontFamily: "OutfitBold",
+                  fontSize: 14,
+                  color: authorityColor,
+                }}
+              >
+                {authorityLabel}
+              </Text>
+            </View>
+          </View>
+
+          {/* Loan Agreement Row */}
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={() => setAgreementVisible(true)}
+            style={{
+              marginTop: 14,
+              backgroundColor: LOAN_COLORS.card,
+              borderRadius: 18,
+              paddingHorizontal: 16,
+              paddingVertical: 16,
+              borderWidth: 1,
+              borderColor: LOAN_COLORS.border,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: "OutfitBold",
+                fontSize: 15,
+                color: LOAN_COLORS.ink,
+              }}
+            >
+              Loan Agreement
+            </Text>
+            <Ionicons
+              name="chevron-forward"
+              size={18}
+              color={LOAN_COLORS.ink}
+            />
+          </TouchableOpacity>
         </ScrollView>
+      )}
+
+      {/* Read-Only Loan Agreement Modal */}
+      {loan && (
+        <LoanAgreementModal
+          visible={agreementVisible}
+          onClose={() => setAgreementVisible(false)}
+          readOnly
+          loanAmount={principal}
+          interestAmount={interestAmount}
+          interestRateMonthly={monthlyRate}
+          totalRepayment={totalRepayment}
+          aprPercent={aprPercent}
+          installments={schedules}
+          frequencyLabel={frequencyLabel}
+        />
       )}
     </SafeAreaView>
   );
-};
-
-export default LoanDetails;
+}

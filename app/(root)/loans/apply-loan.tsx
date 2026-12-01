@@ -1,410 +1,849 @@
-import React, { useMemo, useEffect, useState } from "react";
-import { View, StatusBar, ScrollView } from "react-native";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  View,
+  Text,
+  StatusBar,
+  ScrollView,
+  TouchableOpacity,
+  TextInput,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Header from "@/app/components/header-back";
-import CustomText from "@/app/components/CustomText";
-import Button from "@/app/components/Button";
-import Loading from "@/app/components/Loading";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { svgIcons } from "@/app/assets/icons/icons";
 
-import { applyForLoan, calculateLoan } from "@/app/lib/thunks/loansThunks";
+import {
+  applyForLoan,
+  calculateLoan,
+  fetchLoanBanks,
+  fetchUserLoans,
+} from "@/app/lib/thunks/loansThunks";
+import { fetchAccountInfo } from "@/app/lib/thunks/accountThunks";
 import { useAppDispatch } from "@/app/lib/hooks/useAppDispatch";
+import { useAppSelector } from "@/app/lib/hooks/useAppSelector";
+import {
+  LOAN_COLORS,
+  LoanHeader,
+  PrivacyBanner,
+  RepaymentTimelineCard,
+  LoanAgreementModal,
+  PaymentPinModal,
+  NormalizedInstallment,
+  formatNaira,
+  formatShortDate,
+  getFrequencySummary,
+  tryBiometricPin,
+} from "@/app/components/loans/LoanShared";
 
-const ApplyLoan = () => {
+type FrequencyOption = {
+  id: string;
+  label: string;
+  apiFrequency: string;
+  tenureInDays: number;
+  installmentsCount: number;
+  stepDays: number;
+  monthsEquivalent: number;
+};
+
+const FREQUENCY_OPTIONS: FrequencyOption[] = [
+  {
+    id: "weekly",
+    label: "Weekly",
+    apiFrequency: "weekly",
+    tenureInDays: 28,
+    installmentsCount: 4,
+    stepDays: 7,
+    monthsEquivalent: 1,
+  },
+  {
+    id: "biweekly",
+    label: "Every 2 weeks",
+    apiFrequency: "biweekly",
+    tenureInDays: 28,
+    installmentsCount: 2,
+    stepDays: 14,
+    monthsEquivalent: 1,
+  },
+  {
+    id: "1month",
+    label: "1 month",
+    apiFrequency: "monthly",
+    tenureInDays: 30,
+    installmentsCount: 1,
+    stepDays: 30,
+    monthsEquivalent: 1,
+  },
+  {
+    id: "3months",
+    label: "3 months",
+    apiFrequency: "monthly",
+    tenureInDays: 90,
+    installmentsCount: 3,
+    stepDays: 30,
+    monthsEquivalent: 3,
+  },
+];
+
+const MIN_LOAN_AMOUNT = 5000;
+
+export default function ApplyLoanScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const params = useLocalSearchParams<Record<string, string>>();
+  const params = useLocalSearchParams<{
+    productCode?: string;
+    limit?: string;
+    interestRate?: string;
+    creditCheck?: string;
+  }>();
 
-  // icons
-  const LoanApprove = svgIcons.loanApprove;
-  const Condition1 = svgIcons.loanCondtion1;
-  const Condition2 = svgIcons.loanCondtion2;
-  const Condition3 = svgIcons.loanCondtion3;
-  const Condition4 = svgIcons.loanCondtion4;
-  const Condition5 = svgIcons.loanCondtion5;
-  const CalendarPay = svgIcons.calenderPay;
+  const user = useAppSelector((s) => s.auth.user);
+  const accountInfo = useAppSelector((s) => s.accounts.accountInfo);
+  const banks = useAppSelector((s) => s.loans.banks);
+  const products = useAppSelector((s) => s.loans.products);
 
-  const [calc, setCalc] = useState<any[] | null>(null);
-  const [calcLoading, setCalcLoading] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-
-  // creditCheck comes as a string
   const creditCheck = useMemo(() => {
     try {
       return params.creditCheck ? JSON.parse(params.creditCheck) : null;
-    } catch (e) {
+    } catch {
       return null;
     }
   }, [params.creditCheck]);
 
-  const assessment = creditCheck?.assessment ?? creditCheck?.data?.assessment;
-  const creditCheckMessage =
-    creditCheck?.message ?? creditCheck?.data?.message ?? "Loan offer details";
+  const assessment =
+    creditCheck?.data?.assessment ?? creditCheck?.assessment ?? creditCheck?.data ?? null;
 
-  // values from credit check
-  const offer = creditCheckMessage;
-  const amount = assessment?.maxLoanLimit ?? 0;
-  const selectedTenure = Number(params.tenure ?? 0);
-  const tenure =
-    selectedTenure > 0
-      ? selectedTenure
-      : Number(assessment?.tenorDays ?? assessment?.tenure ?? 0);
-  const interest = assessment?.interestRatePerMonth ?? 0;
-  const annualInterest = Number(interest) * 12;
-  const repaymentFrequency = assessment?.repaymentFrequency ?? "";
+  const primaryProduct = useMemo(() => {
+    if (!Array.isArray(products) || products.length === 0) return null;
+    const nonBnpl = products.filter(
+      (p) => !String(p?.name || "").toLowerCase().includes("bnpl")
+    );
+    return nonBnpl[0] || products[0] || null;
+  }, [products]);
+
+  const productCode = String(
+    params.productCode || primaryProduct?.code || primaryProduct?.productCode || ""
+  );
+
+  const loanLimit = useMemo(() => {
+    const parsed = Number(params.limit || assessment?.maxLoanLimit || 20000);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 20000;
+  }, [params.limit, assessment]);
+
+  const monthlyInterestRate = useMemo(() => {
+    const parsed = Number(
+      params.interestRate ||
+        assessment?.interestRatePerMonth ||
+        primaryProduct?.interest_rate ||
+        3
+    );
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 3;
+  }, [params.interestRate, assessment, primaryProduct]);
+
+  const aprPercent = Math.round(monthlyInterestRate * 12);
+
+  // Quick-pick amount chips scaled cleanly to user's limit
+  const quickAmounts = useMemo(() => {
+    const defaults = [5000, 10000, 20000, 30000, 50000, 100000, 200000];
+    const filtered = defaults.filter((v) => v >= MIN_LOAN_AMOUNT && v <= loanLimit);
+    if (!filtered.includes(loanLimit) && loanLimit >= MIN_LOAN_AMOUNT) {
+      filtered.push(loanLimit);
+    }
+    const sorted = Array.from(new Set(filtered)).sort((a, b) => a - b);
+    if (sorted.length <= 3) return sorted;
+    return [sorted[0], sorted[Math.floor(sorted.length / 2)], sorted[sorted.length - 1]];
+  }, [loanLimit]);
+
+  const [amountInput, setAmountInput] = useState("");
+  const [selectedFreq, setSelectedFreq] = useState<FrequencyOption>(FREQUENCY_OPTIONS[0]);
+  const [apiSchedule, setApiSchedule] = useState<any[] | null>(null);
+  const [calcLoading, setCalcLoading] = useState(false);
+
+  const [agreementVisible, setAgreementVisible] = useState(false);
+  const [pinModalVisible, setPinModalVisible] = useState(false);
+  const [pinError, setPinError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (!assessment) return;
+    if (!banks || banks.length === 0) {
+      dispatch(fetchLoanBanks());
+    }
+    if (!accountInfo) {
+      dispatch(fetchAccountInfo());
+    }
+  }, [dispatch, banks, accountInfo]);
 
-    const payload = {
-      loanAmount: Number(amount),
-      tenureInDays: Number(tenure),
-      interestRate: Number(interest),
-      repaymentFrequency: String(repaymentFrequency),
-      productCode: String(params.productCode ?? ""),
-    };
+  const numericAmount = useMemo(() => {
+    const cleaned = amountInput.replace(/[^0-9.]/g, "");
+    const val = parseFloat(cleaned);
+    return Number.isFinite(val) ? val : 0;
+  }, [amountInput]);
+
+  const amountError = useMemo(() => {
+    if (!amountInput.trim()) return "";
+    if (numericAmount < MIN_LOAN_AMOUNT) {
+      return `Minimum loan amount is ${formatNaira(MIN_LOAN_AMOUNT, 0)}.`;
+    }
+    if (numericAmount > loanLimit) {
+      return `Maximum available limit is ${formatNaira(loanLimit)}.`;
+    }
+    return "";
+  }, [amountInput, numericAmount, loanLimit]);
+
+  const isAmountValid =
+    numericAmount >= MIN_LOAN_AMOUNT && numericAmount <= loanLimit && !amountError;
+
+  // Debounced server loan calculation
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+
+    if (!isAmountValid) {
+      setApiSchedule(null);
+      setCalcLoading(false);
+      return;
+    }
 
     setCalcLoading(true);
-    dispatch(calculateLoan(payload))
-      .unwrap()
-      .then((res) => {
-        console.log(res)
-        setCalc(res);
-      })
-      .catch(() => {})
-      .finally(() => {
-        setCalcLoading(false);
-      });
+    debounceRef.current = setTimeout(() => {
+      dispatch(
+        calculateLoan({
+          loanAmount: numericAmount,
+          tenureInDays: selectedFreq.tenureInDays,
+          interestRate: monthlyInterestRate,
+          repaymentFrequency: selectedFreq.apiFrequency,
+          productCode: productCode || undefined,
+        })
+      )
+        .unwrap()
+        .then((schedule) => {
+          if (Array.isArray(schedule) && schedule.length > 0) {
+            setApiSchedule(schedule);
+          } else {
+            setApiSchedule(null);
+          }
+        })
+        .catch(() => {
+          // Gracefully fall back to local schedule calculation
+          setApiSchedule(null);
+        })
+        .finally(() => {
+          setCalcLoading(false);
+        });
+    }, 350);
+
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
   }, [
     dispatch,
-    assessment,
-    amount,
-    tenure,
-    interest,
-    repaymentFrequency,
+    isAmountValid,
+    numericAmount,
+    selectedFreq,
+    monthlyInterestRate,
+    productCode,
   ]);
 
-  // ✅ total repayment = LAST cumulativeTotal
-  const totalRepayment = useMemo(() => {
-    if (!calc || calc.length === 0) return 0;
-    const last = calc[calc.length - 1];
-    return Number(
-      last?.cumulativeTotal ?? last?.repaymentAmountInNaira ?? last?.total ?? 0
+  // Compute schedule preview (server schedule if available, otherwise accurate local calculation)
+  const { installments, interestAmount, totalRepayment } = useMemo(() => {
+    if (!isAmountValid) {
+      return {
+        installments: [] as NormalizedInstallment[],
+        interestAmount: 0,
+        totalRepayment: 0,
+      };
+    }
+
+    if (apiSchedule && apiSchedule.length > 0) {
+      const normalized: NormalizedInstallment[] = apiSchedule.map((item: any, idx: number) => {
+        const dateStr =
+          item?.paymentDueDate || item?.dueDate || item?.repaymentDate || "";
+        const rawDate = dateStr
+          ? new Date(dateStr)
+          : new Date(Date.now() + (idx + 1) * selectedFreq.stepDays * 86400000);
+        const installmentAmt = Number(
+          item?.emi ?? item?.repaymentAmountInNaira ?? item?.total ?? item?.amount ?? 0
+        );
+        return {
+          index: idx,
+          date: formatShortDate(rawDate),
+          rawDate,
+          amount: Number.isFinite(installmentAmt) ? installmentAmt : 0,
+          status: "upcoming",
+          statusLabel: "",
+        };
+      });
+
+      const last = apiSchedule[apiSchedule.length - 1];
+      const apiTotal = Number(
+        last?.cumulativeTotal ??
+          normalized.reduce((acc, row) => acc + row.amount, 0)
+      );
+      const total = Number.isFinite(apiTotal) && apiTotal > 0 ? apiTotal : numericAmount;
+      const interest = Math.max(0, total - numericAmount);
+
+      return { installments: normalized, interestAmount: interest, totalRepayment: total };
+    }
+
+    // Local fallback calculation matching 3%/month simple schedule
+    const computedInterest =
+      Math.round(
+        numericAmount * (monthlyInterestRate / 100) * selectedFreq.monthsEquivalent * 100
+      ) / 100;
+    const computedTotal = Math.round((numericAmount + computedInterest) * 100) / 100;
+    const perInstallment =
+      Math.round((computedTotal / selectedFreq.installmentsCount) * 100) / 100;
+
+    const now = new Date();
+    const list: NormalizedInstallment[] = Array.from(
+      { length: selectedFreq.installmentsCount },
+      (_, idx) => {
+        const due = new Date(
+          now.getFullYear(),
+          now.getMonth(),
+          now.getDate() + (idx + 1) * selectedFreq.stepDays
+        );
+        return {
+          index: idx,
+          date: formatShortDate(due),
+          rawDate: due,
+          amount: perInstallment,
+          status: "upcoming",
+          statusLabel: "",
+        };
+      }
     );
-  }, [calc]);
 
-  const Row = ({
-    Icon,
-    title,
-    desc,
-  }: {
-    Icon: any;
-    title: string;
-    desc: string;
-  }) => (
-    <View className="flex-row items-start mb-4">
-      <View className="bg-primary-300 w-10 h-10 rounded-full items-center justify-center mr-3">
-        <Icon width={18} height={18} />
-      </View>
+    return {
+      installments: list,
+      interestAmount: computedInterest,
+      totalRepayment: computedTotal,
+    };
+  }, [isAmountValid, apiSchedule, numericAmount, monthlyInterestRate, selectedFreq]);
 
-      <View className="flex-1">
-        <CustomText weight="bold" className="text-white">
-          {title}
-        </CustomText>
-        <CustomText
-          size="xs"
-          secondary
-          className="text-white/75 mt-1 leading-4"
-        >
-          {desc}
-        </CustomText>
-      </View>
-    </View>
+  const frequencySummary = useMemo(
+    () => getFrequencySummary(selectedFreq.apiFrequency, installments.length || selectedFreq.installmentsCount),
+    [selectedFreq, installments.length]
   );
 
-  const PlaceholderRow = () => (
-    <View className="flex-row justify-between mb-2">
-      <View className="h-4 w-32 rounded bg-white/10" />
-      <View className="h-4 w-24 rounded bg-white/10" />
-    </View>
-  );
+  const handleAmountTextChange = (text: string) => {
+    const sanitized = text.replace(/[^0-9.]/g, "");
+    const parts = sanitized.split(".");
+    if (parts.length > 2) return;
+    if (parts[1] && parts[1].length > 2) return;
+    setAmountInput(sanitized);
+  };
 
-  const canAccept = !calcLoading && !!calc?.length && totalRepayment > 0;
+  const handleSelectQuickAmount = (val: number) => {
+    setAmountInput(val.toFixed(2));
+  };
 
-  const handleAcceptOffer = async () => {
-    if (!canAccept || submitting) return;
+  const formattedDisplayValue = useMemo(() => {
+    if (!amountInput) return "";
+    const parts = amountInput.split(".");
+    const intPart = parts[0] ? Number(parts[0]).toLocaleString("en-NG") : "0";
+    if (parts.length === 2) {
+      return `${intPart}.${parts[1]}`;
+    }
+    return intPart;
+  }, [amountInput]);
+
+  const submitLoanApplication = async (transactionPin: string) => {
+    if (submitting) return;
+    setSubmitting(true);
+    setPinError("");
+
+    const accountNumber = String(
+      accountInfo?.accountNumber || user?.account_number || ""
+    );
+    const accountName = String(
+      accountInfo?.accountName ||
+        (user as any)?.full_name ||
+        `${user?.first_name || ""} ${user?.last_name || ""}`.trim() ||
+        "Ellington Customer"
+    );
+
+    const ellingtonBank = Array.isArray(banks)
+      ? banks.find((b: any) =>
+          String(b?.institutionName || b?.name || "")
+            .toLowerCase()
+            .includes("ellington")
+        )
+      : null;
+
+    const bankCode = String(
+      ellingtonBank?.cbnCode || ellingtonBank?.code || "090000"
+    );
 
     const payload = {
-      productCode: String(params.productCode ?? ""),
-      loanAmount: Number(amount),
-      tenorInDays: Number(tenure),
-      repaymentFrequency: String(repaymentFrequency),
+      productCode,
+      loanAmount: numericAmount,
+      tenorInDays: selectedFreq.tenureInDays,
+      repaymentFrequency: selectedFreq.apiFrequency,
+      interestRate: monthlyInterestRate,
+      transactionPin,
       address: {
-        address: String(params.address ?? ""),
-        state: String(params.state ?? "").toLowerCase(),
-        lga: String(params.lga ?? "").toLowerCase(),
+        address: String(user?.address_1 || "Lagos"),
+        state: String(user?.state || "lagos").toLowerCase(),
+        lga: String(user?.local_government || user?.state || "lagos").toLowerCase(),
       },
       account: {
-        bankName: String(params.bankName ?? ""),
-        accountNumber: String(params.accountNumber ?? ""),
-        accountName: String(params.accountName ?? ""),
+        bankName: "Ellington MFB",
+        accountNumber,
+        accountName,
       },
-      accountNumber: String(params.accountNumber ?? ""),
-      bankCode: String(params.bankCode ?? ""),
+      accountNumber,
+      bankCode,
     };
-
-    setSubmitting(true);
 
     try {
       const res: any = await dispatch(applyForLoan(payload)).unwrap();
-      console.log(res)
-      router.replace({
-        pathname: "/(root)/loans/success",
-        params: {
-          status: String(res?.status ?? res?.data?.status ?? "pending_disbursement"),
-          amount: String(res?.amount ?? res?.data?.amount ?? amount),
-          message: "Loan application submitted successfully.",
-        },
-      });
-    } catch (error: any) {
-      console.log(error)
-      const message =
-        error?.data?.message ||
-        error?.message ||
-        error?.payload ||
-        "Loan application failed.";
+      setPinModalVisible(false);
+
+      // Refresh loans & balance in background
+      dispatch(fetchUserLoans({ page: 1, limit: 50 }));
+      dispatch(fetchAccountInfo());
+
+      const firstInstallment = installments[0];
+      const nextDueDateIso = firstInstallment?.rawDate
+        ? firstInstallment.rawDate.toISOString()
+        : new Date(Date.now() + selectedFreq.stepDays * 86400000).toISOString();
 
       router.replace({
         pathname: "/(root)/loans/success",
         params: {
-          status: "failed",
-          amount: String(amount),
-          message: String(message),
+          amount: String(res?.amount ?? res?.data?.amount ?? numericAmount),
+          loanId: String(res?.id ?? res?.data?.id ?? ""),
+          accountNumber,
+          nextAmount: String(firstInstallment?.amount ?? totalRepayment),
+          nextDueDateIso,
+          totalPayments: String(installments.length || selectedFreq.installmentsCount),
         },
       });
+    } catch (err: any) {
+      const message =
+        typeof err === "string"
+          ? err
+          : err?.data?.message || err?.message || "Could not complete your loan request.";
+      setPinError(String(message));
+      setPinModalVisible(true);
     } finally {
       setSubmitting(false);
     }
   };
 
+  const handleAcceptAgreement = async () => {
+    setAgreementVisible(false);
+    setPinError("");
+
+    const bio = await tryBiometricPin("Confirm your loan");
+    if (bio.success && bio.pin) {
+      await submitLoanApplication(bio.pin);
+      return;
+    }
+
+    setPinModalVisible(true);
+  };
+
   return (
-    <SafeAreaView className="flex-1 bg-primary-100">
-      <StatusBar barStyle="light-content" />
-      <Header title="Loan offer" />
-      <Loading visible={submitting} />
+    <SafeAreaView style={{ flex: 1, backgroundColor: LOAN_COLORS.bg }}>
+      <StatusBar barStyle="dark-content" />
 
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{ paddingBottom: 24 }}
-        showsVerticalScrollIndicator={false}
+      <LoanHeader
+        title="Loan amount"
+        subtitle={`Limit ${formatNaira(loanLimit)}`}
+        onClose={() => router.back()}
+      />
+
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <View className="px-6 pt-4">
-          {/* Header area */}
-          <View className="items-center mb-4">
-            <View className="w-34 h-34 rounded-full items-center justify-center">
-              <LoanApprove width={90} height={90} />
-            </View>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{
+            paddingHorizontal: 18,
+            paddingTop: 8,
+            paddingBottom: 28,
+          }}
+        >
+          {/* Amount label + Input */}
+          <Text
+            style={{
+              fontFamily: "OutfitMedium",
+              fontSize: 13.5,
+              color: LOAN_COLORS.muted,
+              marginBottom: 8,
+            }}
+          >
+            Amount
+          </Text>
 
-            <CustomText
-              weight="bold"
-              size="lg"
-              className="text-center text-white mb-2"
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              backgroundColor: LOAN_COLORS.card,
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: amountError ? LOAN_COLORS.red : LOAN_COLORS.border,
+              paddingHorizontal: 16,
+              height: 58,
+            }}
+          >
+            {!!amountInput && (
+              <Text
+                style={{
+                  fontFamily: "OutfitBold",
+                  fontSize: 20,
+                  color: LOAN_COLORS.ink,
+                  marginRight: 2,
+                }}
+              >
+                ₦
+              </Text>
+            )}
+            <TextInput
+              value={formattedDisplayValue}
+              onChangeText={handleAmountTextChange}
+              placeholder="₦0.00"
+              placeholderTextColor={LOAN_COLORS.subtle}
+              keyboardType="decimal-pad"
+              style={{
+                flex: 1,
+                fontFamily: "OutfitBold",
+                fontSize: 20,
+                color: LOAN_COLORS.ink,
+                paddingVertical: 0,
+              }}
+            />
+          </View>
+
+          {!!amountError && (
+            <Text
+              style={{
+                fontFamily: "OutfitMedium",
+                fontSize: 12,
+                color: LOAN_COLORS.red,
+                marginTop: 6,
+              }}
             >
-              You’ve been approved
-            </CustomText>
+              {amountError}
+            </Text>
+          )}
 
-            <CustomText
-              size="sm"
-              secondary
-              className="text-center text-white/80 leading-5"
-            >
-              {offer}
-            </CustomText>
+          {/* Quick-pick chips */}
+          <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
+            {quickAmounts.map((amt) => {
+              const selected = Math.abs(numericAmount - amt) < 0.01;
+              return (
+                <TouchableOpacity
+                  key={amt}
+                  activeOpacity={0.8}
+                  onPress={() => handleSelectQuickAmount(amt)}
+                  style={{
+                    flex: 1,
+                    height: 40,
+                    borderRadius: 12,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: selected
+                      ? LOAN_COLORS.chipSelectedBg
+                      : LOAN_COLORS.chipBg,
+                    borderWidth: selected ? 1.5 : 1,
+                    borderColor: selected
+                      ? LOAN_COLORS.chipSelectedBorder
+                      : "transparent",
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: selected ? "OutfitBold" : "OutfitMedium",
+                      fontSize: 13.5,
+                      color: LOAN_COLORS.ink,
+                    }}
+                  >
+                    {amt.toLocaleString("en-NG")}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
-          <View className="bg-primary-400 rounded-2xl p-5 mb-6 border border-white/5">
-            <View className="mt-4">
-              {!!amount && (
-                <View className="flex-row justify-between mb-2">
-                  <CustomText className="text-white">
-                    Approved Amount
-                  </CustomText>
-                  <CustomText weight="bold" className="text-white">
-                    ₦{Number(amount).toLocaleString()}
-                  </CustomText>
+          {/* How you repay */}
+          <Text
+            style={{
+              fontFamily: "OutfitMedium",
+              fontSize: 13.5,
+              color: LOAN_COLORS.muted,
+              marginTop: 22,
+              marginBottom: 10,
+            }}
+          >
+            How you repay
+          </Text>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 8 }}
+          >
+            {FREQUENCY_OPTIONS.map((opt) => {
+              const selected = selectedFreq.id === opt.id;
+              return (
+                <TouchableOpacity
+                  key={opt.id}
+                  activeOpacity={0.8}
+                  onPress={() => setSelectedFreq(opt)}
+                  style={{
+                    paddingHorizontal: 14,
+                    height: 38,
+                    borderRadius: 11,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: selected
+                      ? LOAN_COLORS.chipSelectedBg
+                      : LOAN_COLORS.card,
+                    borderWidth: selected ? 1.5 : 1,
+                    borderColor: selected
+                      ? LOAN_COLORS.chipSelectedBorder
+                      : LOAN_COLORS.border,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: selected ? "OutfitBold" : "OutfitMedium",
+                      fontSize: 13,
+                      color: LOAN_COLORS.ink,
+                    }}
+                  >
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          {/* Repayment Schedule + Breakdown Card */}
+          {isAmountValid && (
+            <View style={{ marginTop: 20 }}>
+              {calcLoading && !apiSchedule && installments.length === 0 ? (
+                <View
+                  style={{
+                    backgroundColor: LOAN_COLORS.card,
+                    borderRadius: 18,
+                    padding: 28,
+                    alignItems: "center",
+                    borderWidth: 1,
+                    borderColor: LOAN_COLORS.border,
+                  }}
+                >
+                  <ActivityIndicator color={LOAN_COLORS.cta} />
                 </View>
+              ) : (
+                <RepaymentTimelineCard
+                  headerLeft="Repayment schedule"
+                  headerRight={`${installments.length} payment${
+                    installments.length > 1 ? "s" : ""
+                  }`}
+                  items={installments}
+                  footer={
+                    <View
+                      style={{
+                        marginTop: 14,
+                        paddingTop: 14,
+                        borderTopWidth: 1,
+                        borderTopColor: LOAN_COLORS.divider,
+                        gap: 10,
+                      }}
+                    >
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          justifyContent: "space-between",
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontFamily: "OutfitMedium",
+                            fontSize: 13.5,
+                            color: LOAN_COLORS.muted,
+                          }}
+                        >
+                          Loan amount
+                        </Text>
+                        <Text
+                          style={{
+                            fontFamily: "OutfitBold",
+                            fontSize: 13.5,
+                            color: LOAN_COLORS.ink,
+                          }}
+                        >
+                          {formatNaira(numericAmount)}
+                        </Text>
+                      </View>
+
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          justifyContent: "space-between",
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontFamily: "OutfitMedium",
+                            fontSize: 13.5,
+                            color: LOAN_COLORS.muted,
+                          }}
+                        >
+                          Interest ({monthlyInterestRate}% a month)
+                        </Text>
+                        <Text
+                          style={{
+                            fontFamily: "OutfitBold",
+                            fontSize: 13.5,
+                            color: LOAN_COLORS.ink,
+                          }}
+                        >
+                          {formatNaira(interestAmount)}
+                        </Text>
+                      </View>
+
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          justifyContent: "space-between",
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontFamily: "OutfitBold",
+                            fontSize: 14,
+                            color: LOAN_COLORS.ink,
+                          }}
+                        >
+                          Total repayment
+                        </Text>
+                        <Text
+                          style={{
+                            fontFamily: "OutfitBold",
+                            fontSize: 14,
+                            color: LOAN_COLORS.ink,
+                          }}
+                        >
+                          {formatNaira(totalRepayment)}
+                        </Text>
+                      </View>
+
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          justifyContent: "space-between",
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontFamily: "OutfitMedium",
+                            fontSize: 13.5,
+                            color: LOAN_COLORS.muted,
+                          }}
+                        >
+                          Yearly rate (APR)
+                        </Text>
+                        <Text
+                          style={{
+                            fontFamily: "OutfitBold",
+                            fontSize: 13.5,
+                            color: LOAN_COLORS.ink,
+                          }}
+                        >
+                          {aprPercent}%
+                        </Text>
+                      </View>
+                    </View>
+                  }
+                />
               )}
 
-              {!!tenure && (
-                <View className="flex-row justify-between mb-2">
-                  <CustomText className="text-white">Tenure</CustomText>
-                  <CustomText weight="bold" className="text-white">
-                    {tenure} days
-                  </CustomText>
-                </View>
-              )}
-
-              {!!interest && (
-                <View className="flex-row justify-between mb-2">
-                  <CustomText className="text-white">Interest Rate</CustomText>
-                  <CustomText weight="bold" className="text-white">
-                    {interest}%
-                  </CustomText>
-                </View>
-              )}
-
-              {!!annualInterest && (
-                <View className="flex-row justify-between mb-2">
-                  <CustomText className="text-white">
-                    Annual Interest
-                  </CustomText>
-                  <CustomText weight="bold" className="text-white">
-                    {annualInterest}%
-                  </CustomText>
-                </View>
-              )}
-
-              {!!repaymentFrequency && (
-                <View className="flex-row justify-between mb-2">
-                  <CustomText className="text-white">Repayment</CustomText>
-                  <CustomText weight="bold" className="text-white">
-                    {repaymentFrequency}
-                  </CustomText>
-                </View>
-              )}
-
-              {calcLoading && (
-                <>
-                  <View className="h-[1px] bg-white/10 my-3" />
-                  <PlaceholderRow />
-                  <PlaceholderRow />
-                  <PlaceholderRow />
-                  <PlaceholderRow />
-                  <PlaceholderRow />
-                </>
-              )}
-
-              {!!calc?.length && !calcLoading && (
-                <>
-                  <View className="h-[1px] bg-white/10 my-3" />
-
-                  {/* ✅ Total Repayment uses LAST cumulativeTotal */}
-                  <View className="flex-row justify-between mb-2">
-                    <CustomText className="text-white">
-                      Total Repayment
-                    </CustomText>
-                    <CustomText weight="bold" className="text-white">
-                      ₦{Number(totalRepayment).toLocaleString()}
-                    </CustomText>
-                  </View>
-
-                  {/* keep showing first schedule info if you want */}
-                  <View className="flex-row justify-between mb-2">
-                    <CustomText className="text-white">Interest</CustomText>
-                    <CustomText weight="bold" className="text-white">
-                      ₦{Number(calc[0]?.interest ?? 0).toLocaleString()}
-                    </CustomText>
-                  </View>
-
-                  <View className="flex-row justify-between mb-2">
-                    <CustomText className="text-white">Principal</CustomText>
-                    <CustomText weight="bold" className="text-white">
-                      ₦{Number(calc[0]?.principal ?? 0).toLocaleString()}
-                    </CustomText>
-                  </View>
-
-                  <View className="flex-row justify-between mb-2">
-                    <CustomText className="text-white">Due Date</CustomText>
-                    <CustomText weight="bold" className="text-white">
-                      {String(calc[0]?.paymentDueDate).slice(0, 10)}
-                    </CustomText>
-                  </View>
-
-                  <View className="flex-row justify-between mb-2">
-                    <CustomText className="text-white">
-                      Repayment Date
-                    </CustomText>
-                    <CustomText weight="bold" className="text-white">
-                      {String(calc[0]?.repaymentDate).slice(0, 10)}
-                    </CustomText>
-                  </View>
-                </>
-              )}
-            </View>
-          </View>
-
-          {/* Conditions */}
-          <View className="bg-primary-400 rounded-2xl p-5 border border-white/5">
-            <CustomText weight="bold" className="text-white mb-4">
-              Conditions
-            </CustomText>
-
-            <Row
-              Icon={Condition1}
-              title="Repay on time"
-              desc="Make sure you repay on or before your due date to keep your account in good standing."
-            />
-            <Row
-              Icon={Condition2}
-              title="One active loan at a time"
-              desc="You may not be able to apply for another loan while one is still active."
-            />
-            <Row
-              Icon={Condition3}
-              title="Fees & interest apply"
-              desc="Interest is charged based on your approved offer and tenure."
-            />
-            <Row
-              Icon={Condition4}
-              title="Auto reminders"
-              desc="We’ll send reminders before your repayment date so you don’t miss it."
-            />
-            <Row
-              Icon={Condition5}
-              title="Account must be funded"
-              desc="Ensure your account has enough funds for repayment on the due date."
-            />
-
-            <View className="h-[1px] bg-white/10 my-4" />
-
-            <View className="flex-row items-center">
-              <View className="bg-primary-300 w-10 h-10 rounded-full items-center justify-center mr-3">
-                <CalendarPay width={18} height={18} />
+              <View style={{ marginTop: 14 }}>
+                <PrivacyBanner />
               </View>
-
-              <View className="flex-1">
-                <CustomText weight="bold" className="text-white">
-                  Repayment schedule
-                </CustomText>
-                <CustomText size="xs" secondary className="text-white/75 mt-1">
-                  View your repayment date and plan ahead before accepting.
-                </CustomText>
-              </View>
             </View>
-          </View>
+          )}
+        </ScrollView>
 
-          {/* Buttons */}
-          <View className="mt-6">
-            <Button
-              title={submitting ? "Submitting..." : "Accept offer"}
-              onPress={handleAcceptOffer}
-              variant="primary"
-              disabled={!canAccept || submitting}
-            />
-
-            <View className="mt-3">
-              <Button
-                title="Decline"
-                onPress={() => router.back()}
-                variant="secondary"
-              />
-            </View>
-          </View>
+        {/* Bottom Continue Button */}
+        <View
+          style={{
+            paddingHorizontal: 18,
+            paddingTop: 10,
+            paddingBottom: Platform.OS === "ios" ? 12 : 18,
+            backgroundColor: LOAN_COLORS.bg,
+          }}
+        >
+          <TouchableOpacity
+            disabled={!isAmountValid || submitting}
+            activeOpacity={0.85}
+            onPress={() => setAgreementVisible(true)}
+            style={{
+              backgroundColor: isAmountValid
+                ? LOAN_COLORS.cta
+                : LOAN_COLORS.ctaDisabled,
+              borderRadius: 14,
+              height: 54,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            {submitting ? (
+              <ActivityIndicator color={LOAN_COLORS.ink} />
+            ) : (
+              <Text
+                style={{
+                  fontFamily: "OutfitBold",
+                  fontSize: 15.5,
+                  color: isAmountValid
+                    ? LOAN_COLORS.ctaText
+                    : LOAN_COLORS.ctaTextDisabled,
+                }}
+              >
+                Continue
+              </Text>
+            )}
+          </TouchableOpacity>
         </View>
-      </ScrollView>
+      </KeyboardAvoidingView>
+
+      {/* Loan Agreement Modal (Image 7 Panels 3-4) */}
+      <LoanAgreementModal
+        visible={agreementVisible}
+        onClose={() => setAgreementVisible(false)}
+        onAccept={handleAcceptAgreement}
+        loanAmount={numericAmount}
+        interestAmount={interestAmount}
+        interestRateMonthly={monthlyInterestRate}
+        totalRepayment={totalRepayment}
+        aprPercent={aprPercent}
+        installments={installments}
+        frequencyLabel={frequencySummary}
+      />
+
+      {/* Payment PIN Modal (Image 7 Panels 5-6) */}
+      <PaymentPinModal
+        visible={pinModalVisible}
+        onClose={() => {
+          setPinModalVisible(false);
+          setPinError("");
+        }}
+        onConfirm={submitLoanApplication}
+        onForgotPin={() =>
+          router.push("/(root)/account-settings/reset-transaction-pin")
+        }
+        loading={submitting}
+        error={pinError}
+      />
     </SafeAreaView>
   );
-};
-
-export default ApplyLoan;
+}

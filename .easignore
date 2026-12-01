@@ -16,8 +16,11 @@ ios/DerivedData/
 # Ignore Android build artifacts and Gradle cache
 android/build/
 android/app/build/
+android/app/.cxx/
+android/.cxx/
 android/.gradle/
 android/.kotlin/
+android/local.properties
 
 # Ignore macOS & git
 .DS_Store

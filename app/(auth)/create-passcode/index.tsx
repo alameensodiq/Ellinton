@@ -168,6 +168,7 @@ const CreatePasscodeScreen = () => {
                 onChange={handlePasscodeChange}
                 error={!!error}
                 inputStyle="h-16 w-14"
+                secure
               />
             </View>
 
@@ -179,6 +180,8 @@ const CreatePasscodeScreen = () => {
                 onChange={handleConfirmPasscodeChange}
                 error={!!error}
                 inputStyle="h-16 w-14"
+                autoFocus={false}
+                secure
               />
             </View>
 

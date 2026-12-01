@@ -1,48 +1,98 @@
-import { View, Text, StatusBar } from "react-native";
 import React from "react";
+import { View, Text, StatusBar, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Header from "@/app/components/header-back";
-import { svgIcons } from "@/app/assets/icons/icons";
-import Button from "@/app/components/Button";
-import CustomText from "@/app/components/CustomText";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { LOAN_COLORS, LoanHeader } from "@/app/components/loans/LoanShared";
 
-const Loans = () => {
-  const LoanIcon = svgIcons.loanfail;
+export default function CreditCheckFailScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ title?: string; message?: string }>();
+
+  const title = params.title || "Loans unavailable";
+  const message = params.message || "Unable to check your loan limit. Try again.";
+
   return (
-    <SafeAreaView className="flex-1 bg-primary-100">
-      <StatusBar barStyle="light-content" />
+    <SafeAreaView style={{ flex: 1, backgroundColor: LOAN_COLORS.bg }}>
+      <StatusBar barStyle="dark-content" />
 
-      <Header showClose showCancel title="" />
+      <LoanHeader
+        hideClose
+        rightText="Done"
+        onRightPress={() => router.replace("/(root)/(tabs)")}
+      />
 
-      <View className="flex-1 items-center justify-center px-6">
-        <View className="mb-6">
-          <LoanIcon width={90} height={90} />
+      <View
+        style={{
+          flex: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          paddingHorizontal: 28,
+          paddingBottom: 60,
+        }}
+      >
+        <View
+          style={{
+            width: 84,
+            height: 84,
+            borderRadius: 42,
+            backgroundColor: LOAN_COLORS.redSoft,
+            alignItems: "center",
+            justifyContent: "center",
+            marginBottom: 22,
+          }}
+        >
+          <Ionicons name="alert-circle-outline" size={40} color={LOAN_COLORS.red} />
         </View>
 
-        <CustomText
-          weight="bold"
-          size="xl"
-          className="text-center text-white mb-2"
+        <Text
+          style={{
+            fontFamily: "OutfitBold",
+            fontSize: 22,
+            color: LOAN_COLORS.ink,
+            textAlign: "center",
+          }}
         >
-          Try again next time
-        </CustomText>
+          {title}
+        </Text>
 
-        <CustomText size="sm" secondary className="text-center text-white/80 mb-10">
-          Sorry, we can no longer continue with your application.
-        </CustomText>
+        <Text
+          style={{
+            fontFamily: "OutfitMedium",
+            fontSize: 14,
+            lineHeight: 21,
+            color: LOAN_COLORS.muted,
+            textAlign: "center",
+            marginTop: 8,
+          }}
+        >
+          {message}
+        </Text>
       </View>
 
-      <View className="px-6 pb-6">
-        <Button
-          title="Ok"
-          onPress={() => router.push("/(root)/loans")}
-          variant="primary"
-        />
+      <View style={{ paddingHorizontal: 18, paddingBottom: 24 }}>
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => router.back()}
+          style={{
+            backgroundColor: LOAN_COLORS.cta,
+            borderRadius: 14,
+            height: 54,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Text
+            style={{
+              fontFamily: "OutfitBold",
+              fontSize: 15.5,
+              color: LOAN_COLORS.ctaText,
+            }}
+          >
+            Try again
+          </Text>
+        </TouchableOpacity>
       </View>
     </SafeAreaView>
   );
-};
-
-export default Loans;
+}

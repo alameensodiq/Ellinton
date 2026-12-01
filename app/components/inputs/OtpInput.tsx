@@ -83,7 +83,7 @@ const OtpInput: React.FC<OtpInputProps> = ({
                 ? "border-2 border-red-500  text-white"
                 : "bg-primary-400 text-white"
             }`}
-            value={value[index] || ""}
+            value={secure ? (value[index] ? "*" : "") : value[index] || ""}
             onChangeText={(text) => handleChange(text, index)} // Validation handled inside handleChange
             onKeyPress={(e) => handleKeyPress(e, index)}
             keyboardType="number-pad"
@@ -94,7 +94,7 @@ const OtpInput: React.FC<OtpInputProps> = ({
             contextMenuHidden={false}                // Ensures the "Paste" popup is allowed by the system
 
             textAlign="center"
-            secureTextEntry={secure}
+            secureTextEntry={false}
             onFocus={onFocus}
             onBlur={onBlur}
             showSoftInputOnFocus={showSoftInputOnFocus}
